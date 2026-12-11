@@ -80,27 +80,12 @@ let tipo = 'dos';
   const ICON_UP  = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16"/><path d="M5 11l7-7 7 7"/></svg>`;
 
   function slotCTA(target) {
-    return `<button class="slot-cta" type="button" onclick="abrirCamara('${target}')">${ICON_CAM}<span>Tomar foto</span></button>`;
-  }
-
-  function uploadRow(mode) {
-    // Fila de subida al pie de la tarjeta blanca — SEPARADA del slot negro.
-    if (mode === 'una') {
-      return `
-        <div class="slot-upload-row">
-          <div class="upload-label">o subir desde el dispositivo</div>
-          <div class="upload-chips">
-            <button class="upload-chip" type="button" onclick="abrirArchivo('uni')">${ICON_UP}<span>Elegir archivo</span></button>
-          </div>
-        </div>`;
-    }
+    // Cada parte ofrece AMBAS opciones, bien visibles: tomar la foto con la
+    // cámara o subir una imagen ya guardada en el dispositivo.
     return `
-      <div class="slot-upload-row">
-        <div class="upload-label">o subir desde el dispositivo</div>
-        <div class="upload-chips">
-          <button class="upload-chip" type="button" onclick="abrirArchivo('front')">${ICON_UP}<span>Frontal</span></button>
-          <button class="upload-chip" type="button" onclick="abrirArchivo('back')">${ICON_UP}<span>Trasera</span></button>
-        </div>
+      <div class="slot-cta-group">
+        <button class="slot-cta" type="button" onclick="abrirCamara('${target}')">${ICON_CAM}<span>Tomar foto</span></button>
+        <button class="slot-upload-btn" type="button" onclick="abrirArchivo('${target}')">${ICON_UP}<span>Subir archivo</span></button>
       </div>`;
   }
 
@@ -145,8 +130,7 @@ let tipo = 'dos';
           <div class="slot-placeholder" id="ph-back">📝</div>
           <img id="preview-back" class="slot-preview" style="display:none;" alt="Trasera">
           ${slotCTA('back')}
-        </div>
-        ${uploadRow('dos')}`;
+        </div>`;
       uniBlob = null;
     }
   }
