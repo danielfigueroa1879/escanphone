@@ -311,6 +311,39 @@
   .slot-cta:active { transform: translateY(0); }
   .slot-cta svg { width: 18px; height: 18px; }
 
+  /* Grupo de acciones del slot: tomar foto (primario) + subir archivo (secundario),
+     apilados y a todo el ancho para que ambas opciones se vean claramente. */
+  .slot-cta-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    margin-top: 12px;
+  }
+  .slot-cta-group .slot-cta { margin-top: 0; width: 100%; }
+  .slot-upload-btn {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1.5px solid var(--line-strong);
+    border-radius: 12px;
+    padding: 11px 18px;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+  .slot-upload-btn:hover { border-color: var(--ink); background: var(--surface-2); }
+  .slot-upload-btn:active { transform: translateY(1px); }
+  .slot-upload-btn svg { width: 16px; height: 16px; }
+
   /* Fila de subida — FUERA del cuadro del slot, en el área blanca de la card */
   .slot-upload-row {
     grid-column: 1 / -1;
@@ -1271,6 +1304,7 @@
   body.dark .opt-btn,
   body.dark .slot-btn,
   body.dark .upload-chip,
+  body.dark .slot-upload-btn,
   body.dark .hist-btn,
   body.dark .result-actions .secondary {
     background: var(--surface-2);
