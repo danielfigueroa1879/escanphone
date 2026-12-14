@@ -356,12 +356,6 @@ let tipo = 'dos';
     return new Promise(r => canvas.toBlob(r, mime, q));
   }
 
-  // Si la página viene apaisada, se gira 90° para que llene la hoja vertical.
-  function girarSiApaisado(canvas) {
-    if (canvas.width <= canvas.height * 1.08) return canvas;
-    return rotarCanvas90(canvas);
-  }
-
   function rotarCanvas90(src) {
     const c = document.createElement('canvas');
     c.width = src.height;
@@ -390,9 +384,202 @@ let tipo = 'dos';
     return c;
   }
 
-  function hojaAutoAjustada(blob) {
-    return { blob, src: blob, quad: QUAD_COMPLETO(), filter: 'natural' };
+
+  // ============= Detección automática del documento =============
+  // Busca la hoja dentro de la foto para dejar las 4 esquinas ya puestas en
+  // su borde (no en el margen de la imagen). Todo local, sin librerías:
+  //   1) se reduce la imagen y se pasa a gris suavizado,
+  //   2) umbral de Otsu → la hoja (clara) se separa del fondo (más oscuro),
+  //   3) se toma la mancha clara más grande (la hoja) y su contorno convexo,
+  //   4) se eligen las 4 esquinas que encierran el mayor área.
+  // Si no hay contraste suficiente o la "hoja" ocupa toda la imagen (p. ej. un
+  // PDF o un escaneo ya recortado), devuelve null y se usa la página completa.
+  function detectarDocumento(fuente) {
+    try {
+      const W0 = fuente.naturalWidth || fuente.width;
+      const H0 = fuente.naturalHeight || fuente.height;
+      if (!W0 || !H0) return null;
+      const k = Math.min(1, 360 / Math.max(W0, H0));
+      const w = Math.max(8, Math.round(W0 * k)), h = Math.max(8, Math.round(H0 * k));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(fuente, 0, 0, w, h);
+      const d = cx.getImageData(0, 0, w, h).data;
+      const N = w * h;
+      let g = new Float32Array(N);
+      for (let i = 0, j = 0; i < N; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+      // Suavizado (caja 5×5 separable) para que el texto no rompa la hoja.
+      const blur = (a) => {
+        const t = new Float32Array(N), o = new Float32Array(N), R = 2;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          let s = 0, n = 0;
+          for (let dx = -R; dx <= R; dx++) { const xx = x + dx; if (xx >= 0 && xx < w) { s += a[y * w + xx]; n++; } }
+          t[y * w + x] = s / n;
+        }
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          let s = 0, n = 0;
+          for (let dy = -R; dy <= R; dy++) { const yy = y + dy; if (yy >= 0 && yy < h) { s += t[yy * w + x]; n++; } }
+          o[y * w + x] = s / n;
+        }
+        return o;
+      };
+      g = blur(g);
+      // Otsu
+      const hist = new Float64Array(256);
+      for (let i = 0; i < N; i++) hist[Math.min(255, g[i] | 0)]++;
+      let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+      let sB = 0, wB = 0, best = -1, thr = 128, m0 = 0, m1 = 0;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t]; if (!wB) continue;
+        const wF = N - wB; if (!wF) break;
+        sB += t * hist[t];
+        const mB = sB / wB, mF = (sum - sB) / wF;
+        const v = wB * wF * (mB - mF) * (mB - mF);
+        if (v > best) { best = v; thr = t; m0 = mB; m1 = mF; }
+      }
+      if (m1 - m0 < 28) return null;          // sin contraste hoja/fondo
+      // Máscara clara + erosión 3×3 (corta uniones finas con reflejos del fondo).
+      let m = new Uint8Array(N);
+      for (let i = 0; i < N; i++) m[i] = g[i] > thr ? 1 : 0;
+      const er = new Uint8Array(N);
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        er[i] = (m[i] && m[i - 1] && m[i + 1] && m[i - w] && m[i + w]) ? 1 : 0;
+      }
+      m = er;
+      // Mancha clara más grande.
+      const lab = new Int32Array(N);
+      const pila = new Int32Array(N);
+      let mejor = 0, mejorTam = 0, etiqueta = 0;
+      for (let i = 0; i < N; i++) {
+        if (!m[i] || lab[i]) continue;
+        etiqueta++;
+        let sp = 0, tam = 0;
+        pila[sp++] = i; lab[i] = etiqueta;
+        while (sp) {
+          const p = pila[--sp]; tam++;
+          const x = p % w;
+          if (x > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = etiqueta; pila[sp++] = p - 1; }
+          if (x < w - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = etiqueta; pila[sp++] = p + 1; }
+          if (p >= w && m[p - w] && !lab[p - w]) { lab[p - w] = etiqueta; pila[sp++] = p - w; }
+          if (p < N - w && m[p + w] && !lab[p + w]) { lab[p + w] = etiqueta; pila[sp++] = p + w; }
+        }
+        if (tam > mejorTam) { mejorTam = tam; mejor = etiqueta; }
+      }
+      if (mejorTam < N * 0.08) return null;
+      // Puntos del contorno: extremo izquierdo y derecho de cada fila.
+      const pts = [];
+      for (let y = 0; y < h; y++) {
+        let a = -1, b = -1;
+        for (let x = 0; x < w; x++) if (lab[y * w + x] === mejor) { if (a < 0) a = x; b = x; }
+        if (a >= 0) { pts.push([a - 1, y]); pts.push([b + 1, y]); }   // +1: compensa la erosión
+      }
+      // Envolvente convexa (cadena monótona).
+      pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      const cruz = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const lo = [], up = [];
+      for (const p of pts) { while (lo.length >= 2 && cruz(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+      for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cruz(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+      const hull = lo.slice(0, -1).concat(up.slice(0, -1));
+      if (hull.length < 4) return null;
+      // 4 esquinas iniciales por extremos y mejora local del área.
+      const area4 = (q) => {
+        let s = 0;
+        for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; s += a[0] * b[1] - b[0] * a[1]; }
+        return Math.abs(s) / 2;
+      };
+      const ext = (f) => hull.reduce((b, p) => f(p) > f(b) ? p : b, hull[0]);
+      let q = [ext(p => -p[0] - p[1]), ext(p => p[0] - p[1]), ext(p => p[0] + p[1]), ext(p => -p[0] + p[1])]; // tl tr br bl
+      let A = area4(q);
+      for (let iter = 0, mejoro = true; mejoro && iter < 6; iter++) {
+        mejoro = false;
+        for (let c4 = 0; c4 < 4; c4++) for (const p of hull) {
+          const t = q.slice(); t[c4] = p;
+          const a = area4(t);
+          if (a > A + 0.5) { A = a; q = t; mejoro = true; }
+        }
+      }
+      // Validaciones: área razonable, convexo y orden horario coherente.
+      const frac = A / (w * h);
+      if (frac < 0.12) return null;
+      const cerca = (p) => p[0] <= 2 || p[1] <= 2 || p[0] >= w - 3 || p[1] >= h - 3;
+      if (frac > 0.93 && q.every(p => cerca(p))) return null;   // ya es la hoja completa
+      for (let i = 0; i < 4; i++) {
+        if (cruz(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) <= 0) return null;
+      }
+      const nrm = p => ({ x: clamp(p[0] / w, 0, 1), y: clamp(p[1] / h, 0, 1) });
+      return { tl: nrm(q[0]), tr: nrm(q[1]), br: nrm(q[2]), bl: nrm(q[3]) };
+    } catch (e) {
+      console.warn('detectarDocumento', e);
+      return null;
+    }
   }
+
+  // Endereza el cuadrilátero `q` (en píxeles de `src`) a un rectángulo.
+  function enderezar(src, q, MAX_SIDE) {
+    MAX_SIDE = MAX_SIDE || 3200;
+    const topW = Math.hypot(q.tr.x - q.tl.x, q.tr.y - q.tl.y);
+    const botW = Math.hypot(q.br.x - q.bl.x, q.br.y - q.bl.y);
+    const lefH = Math.hypot(q.bl.x - q.tl.x, q.bl.y - q.tl.y);
+    const rigH = Math.hypot(q.br.x - q.tr.x, q.br.y - q.tr.y);
+    let targetW = Math.max(200, Math.round((topW + botW) / 2));
+    let targetH = Math.max(200, Math.round((lefH + rigH) / 2));
+    if (targetW > MAX_SIDE || targetH > MAX_SIDE) {
+      const k = MAX_SIDE / Math.max(targetW, targetH);
+      targetW = Math.round(targetW * k);
+      targetH = Math.round(targetH * k);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetW, targetH);
+    drawTexturedTriangle(ctx, src,
+      0, 0, targetW, 0, targetW, targetH,
+      q.tl.x, q.tl.y, q.tr.x, q.tr.y, q.br.x, q.br.y);
+    drawTexturedTriangle(ctx, src,
+      0, 0, targetW, targetH, 0, targetH,
+      q.tl.x, q.tl.y, q.br.x, q.br.y, q.bl.x, q.bl.y);
+    return canvas;
+  }
+
+  // Gira 90° horario un cuadrilátero normalizado (las etiquetas de esquina rotan).
+  function rotarQuadNorm(qn) {
+    if (!qn) return null;
+    const r = p => ({ x: 1 - p.y, y: p.x });
+    return { tl: r(qn.bl), tr: r(qn.tl), br: r(qn.tr), bl: r(qn.br) };
+  }
+
+  // Hoja subida → detecta el documento, lo endereza y lo deja vertical.
+  async function hojaAutoDesdeCanvas(c, mime, q) {
+    let quad = detectarDocumento(c) || QUAD_COMPLETO();
+    // ¿El documento detectado es apaisado? → se gira la fuente para que quede vertical.
+    const W = c.width, H = c.height;
+    const ancho = (Math.hypot((quad.tr.x - quad.tl.x) * W, (quad.tr.y - quad.tl.y) * H) +
+                   Math.hypot((quad.br.x - quad.bl.x) * W, (quad.br.y - quad.bl.y) * H)) / 2;
+    const alto  = (Math.hypot((quad.bl.x - quad.tl.x) * W, (quad.bl.y - quad.tl.y) * H) +
+                   Math.hypot((quad.br.x - quad.tr.x) * W, (quad.br.y - quad.tr.y) * H)) / 2;
+    if (ancho > alto * 1.08) { c = rotarCanvas90(c); quad = rotarQuadNorm(quad); }
+    const srcBlob = await canvasABlob(c, mime, q);
+    if (!srcBlob) return null;
+    const completo = ['tl', 'tr', 'br', 'bl'].every(k => {
+      const f = QUAD_COMPLETO()[k];
+      return Math.abs(quad[k].x - f.x) < 0.005 && Math.abs(quad[k].y - f.y) < 0.005;
+    });
+    let blob = srcBlob;
+    if (!completo) {
+      const px = p => ({ x: p.x * c.width, y: p.y * c.height });
+      const out = enderezar(c, { tl: px(quad.tl), tr: px(quad.tr), br: px(quad.br), bl: px(quad.bl) });
+      blob = await canvasABlob(out, mime, q);
+      if (!blob) return null;
+    }
+    return { blob, src: srcBlob, quad, filter: 'natural' };
+  }
+
 
   function setEstadoSubida(texto) {
     const box = document.getElementById('docUpload');
@@ -443,9 +630,8 @@ let tipo = 'dos';
               ctx.fillStyle = '#FFFFFF';
               ctx.fillRect(0, 0, c.width, c.height);
               await page.render({ canvasContext: ctx, viewport: vp }).promise;
-              c = girarSiApaisado(c);
-              const blob = await canvasABlob(c, 'image/jpeg', 0.93);
-              if (blob) agregarPagina(hojaAutoAjustada(blob), true);
+              const pag = await hojaAutoDesdeCanvas(c, 'image/jpeg', 0.93);
+              if (pag) agregarPagina(pag, true);
               if (page.cleanup) page.cleanup();
             }
             if (pdf.destroy) pdf.destroy();
@@ -455,10 +641,10 @@ let tipo = 'dos';
             const img = await loadImage(file);
             let c = imagenACanvas(img, MAX_SIDE);
             if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
-            c = girarSiApaisado(c);
             const mime = /png/i.test(file.type) ? 'image/png' : 'image/jpeg';
-            const blob = await canvasABlob(c, mime, 0.95);
-            if (blob) agregarPagina(hojaAutoAjustada(blob), true);
+            setEstadoSubida('Buscando bordes de la hoja' + etiqueta);
+            const pag = await hojaAutoDesdeCanvas(c, mime, 0.95);
+            if (pag) agregarPagina(pag, true);
           }
         } catch (err) {
           console.error(err);
@@ -516,6 +702,7 @@ let tipo = 'dos';
                             // para arrancar el cuadrilátero sobre el marco verde de la cámara
   let cropInitQuad = null;  // {tl,tr,br,bl} normalizado [0..1]: esquinas de una hoja ya ajustada
   let cropEditIndex = null; // índice de la hoja que se está re-ajustando (null = hoja nueva)
+  let cropAutoQuad = null;  // esquinas detectadas automáticamente (para "reiniciar")
 
   function abrirRecorte(target, blob, source, filtro) {
     cropTarget = target;
@@ -537,7 +724,11 @@ let tipo = 'dos';
     document.getElementById('cropModal').classList.add('show');
     const img = document.getElementById('cropImage');
     const prev = img.src;
+    cropAutoQuad = null;
     img.onload = () => {
+      // Las esquinas arrancan YA puestas en el borde de la hoja detectada.
+      cropAutoQuad = detectarDocumento(img);
+      if (!cropInitQuad && cropAutoQuad) cropInitQuad = cropAutoQuad;
       requestAnimationFrame(initCropQuad);
       if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
     };
@@ -705,8 +896,11 @@ let tipo = 'dos';
   }
 
   function reiniciarRecorte() {
-    // Para hojas subidas, "reiniciar" vuelve al ajuste automático (página completa).
-    if (cropTarget === 'uni' && cropSource === 'file') cropInitQuad = QUAD_COMPLETO();
+    // "Reiniciar" vuelve al ajuste automático: bordes detectados de la hoja o,
+    // si no se detectaron, la página completa (subidas) / el marco de la cámara.
+    if (cropAutoQuad) cropInitQuad = cropAutoQuad;
+    else if (cropTarget === 'uni' && cropSource === 'file') cropInitQuad = QUAD_COMPLETO();
+    else cropInitQuad = null;
     initCropQuad();
   }
   window.reiniciarRecorte = reiniciarRecorte;
@@ -735,6 +929,7 @@ let tipo = 'dos';
       cropSourceBlob = blob;
       cropInitBox = null;
       cropInitQuad = nq;
+      cropAutoQuad = rotarQuadNorm(cropAutoQuad);
       const el = document.getElementById('cropImage');
       const prev = el.src;
       el.onload = () => {
@@ -770,6 +965,7 @@ let tipo = 'dos';
     cropDrag = null;
     cropInitBox = null;
     cropInitQuad = null;
+    cropAutoQuad = null;
     cropEditIndex = null;
   }
 
@@ -903,40 +1099,9 @@ let tipo = 'dos';
     };
     const src = await loadImage(cropSourceBlob);
 
-    // Aspecto del canvas de salida = aspecto real del cuadrilátero recortado.
-    // Se calcula como el promedio de los lados opuestos, para que un documento
-    // largo salga largo y uno cuadrado salga cuadrado — sin deformar el corte
-    // hecho por el usuario, sea foto de cámara o imagen subida.
-    const topW = Math.hypot(q.tr.x - q.tl.x, q.tr.y - q.tl.y);
-    const botW = Math.hypot(q.br.x - q.bl.x, q.br.y - q.bl.y);
-    const lefH = Math.hypot(q.bl.x - q.tl.x, q.bl.y - q.tl.y);
-    const rigH = Math.hypot(q.br.x - q.tr.x, q.br.y - q.tr.y);
-    let targetW = Math.max(200, Math.round((topW + botW) / 2));
-    let targetH = Math.max(200, Math.round((lefH + rigH) / 2));
-    // Techo alto para conservar el máximo detalle del documento recortado
-    // sin generar canvas desmesurados.
-    const MAX_SIDE = 3200;
-    if (targetW > MAX_SIDE || targetH > MAX_SIDE) {
-      const k = MAX_SIDE / Math.max(targetW, targetH);
-      targetW = Math.round(targetW * k);
-      targetH = Math.round(targetH * k);
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    // Warp por dos triángulos: tl-tr-br  y  tl-br-bl.
-    drawTexturedTriangle(ctx, src,
-      0, 0, targetW, 0, targetW, targetH,
-      q.tl.x, q.tl.y, q.tr.x, q.tr.y, q.br.x, q.br.y);
-    drawTexturedTriangle(ctx, src,
-      0, 0, targetW, targetH, 0, targetH,
-      q.tl.x, q.tl.y, q.br.x, q.br.y, q.bl.x, q.bl.y);
+    // El canvas de salida toma el aspecto real del cuadrilátero recortado
+    // (promedio de lados opuestos), sin deformar el corte del usuario.
+    const canvas = enderezar(src, q, 3200);
 
     if (cropEnhance === 'document') applyDocumentFilter(canvas);
     else if (cropEnhance === 'hd' && typeof window.definirHD === 'function') window.definirHD(canvas, false);
