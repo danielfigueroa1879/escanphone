@@ -337,7 +337,7 @@
     </div>
     <div class="card">
       <div id="slotsCont" class="slots two"></div>
-      <input type="file" id="fileInput" accept="image/*" style="display:none;" onchange="fileSelected(this)">
+      <input type="file" id="fileInput" accept="image/*,application/pdf" style="display:none;" onchange="fileSelected(this)">
     </div>
     <button class="btn-main" id="btnGenerar" type="button" onclick="generarYAvanzar()" disabled>Generar hoja</button>
   </section>
@@ -1197,6 +1197,7 @@
   <div class="cam-controls">
     <button class="cam-btn" type="button" onclick="cancelarRecorte()" title="Cancelar">✕</button>
     <button class="cam-btn capture confirm" type="button" onclick="confirmarRecorte()" title="Confirmar recorte"><div></div></button>
+    <button class="cam-btn" id="cropRotate" type="button" onclick="rotarRecorte()" title="Girar 90°" aria-label="Girar 90°" style="display:none;">⟳</button>
     <button class="cam-btn" type="button" onclick="reiniciarRecorte()" title="Reiniciar recorte">↺</button>
   </div>
 </div>

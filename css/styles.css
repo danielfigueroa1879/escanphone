@@ -421,7 +421,7 @@
 
   .page-thumb {
     position: relative;
-    aspect-ratio: 3 / 4;
+    aspect-ratio: var(--sheet-ratio, 3 / 4);
     background: var(--surface);
     border: 1.5px solid var(--line-strong);
     border-radius: 12px;
@@ -429,6 +429,7 @@
     box-shadow: var(--shadow-sm);
   }
   .page-thumb img {
+    position: absolute; inset: 0;
     width: 100%; height: 100%;
     object-fit: contain;
     background: #fff;
@@ -453,9 +454,65 @@
   }
   .page-del:hover { background: var(--brand); }
 
+  .page-num, .page-del, .page-adjust { z-index: 1; }
+
+  /* Botón "Ajustar" sobre cada hoja: abre esquinas, giro y filtros */
+  .page-thumb img { cursor: pointer; }
+  .page-adjust {
+    position: absolute; left: 50%; bottom: 6px;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.68); color: #fff;
+    border: none; border-radius: 14px;
+    padding: 5px 11px;
+    font: 700 11.5px inherit; font-family: inherit;
+    white-space: nowrap; cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .page-adjust:hover { background: var(--brand); }
+
+  /* Zona "Subir documentos" (PDF, JPG, PNG · una o varias hojas) */
+  .doc-upload {
+    display: flex; align-items: center; gap: 14px;
+    padding: 16px;
+    background: var(--surface);
+    border: 2px dashed var(--line-strong);
+    border-radius: 14px;
+    cursor: pointer;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 0.15s, background 0.15s, transform 0.12s;
+  }
+  .doc-upload:hover, .doc-upload:focus-visible, .doc-upload.drag {
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 7%, var(--surface));
+  }
+  .doc-upload:active { transform: scale(0.99); }
+  .doc-upload.busy { pointer-events: none; opacity: 0.85; border-style: solid; border-color: var(--brand); }
+  .doc-upload-ico {
+    flex: 0 0 auto;
+    width: 48px; height: 48px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--brand); color: #fff;
+    border-radius: 12px;
+  }
+  .doc-upload-ico svg { width: 24px; height: 24px; }
+  .doc-upload.busy .doc-upload-ico { animation: docUpPulse 1s ease-in-out infinite; }
+  @keyframes docUpPulse { 50% { opacity: 0.45; } }
+  .doc-upload-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .doc-upload-title { font-size: 15.5px; font-weight: 800; color: var(--ink); }
+  .doc-upload-sub { font-size: 12.5px; color: var(--ink-soft); line-height: 1.35; }
+  .doc-upload-types { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .doc-upload-types span {
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em;
+    padding: 2px 8px; border-radius: 6px;
+    background: var(--surface-2); color: var(--ink-soft);
+    border: 1px solid var(--line);
+  }
+
   /* Botón grande y claro para agregar la siguiente hoja */
   .page-add {
-    aspect-ratio: 3 / 4;
+    aspect-ratio: var(--sheet-ratio, 3 / 4);
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
     gap: 8px;
