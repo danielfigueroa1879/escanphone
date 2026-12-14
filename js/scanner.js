@@ -7,7 +7,12 @@ let tipo = 'dos';
   // Modo "una cara": ahora admite VARIAS hojas en el mismo escaneo. Cada hoja
   // capturada/subida se agrega a esta lista y al final se genera UN solo archivo
   // (PDF con todas las páginas, o ZIP de imágenes si el formato es JPG/PNG).
-  let paginas = [];          // [Blob, Blob, ...]  — hojas del documento en orden
+  // Cada hoja: { blob, src, quad, filter }
+  //   · blob   → imagen final de la hoja (ya recortada/enderezada)
+  //   · src    → imagen ORIGINAL (foto o página subida), para poder re-ajustar
+  //   · quad   → esquinas elegidas, normalizadas [0..1] sobre `src`
+  //   · filter → 'natural' | 'document' | 'hd' | 'ultra'
+  let paginas = [];          // hojas del documento en orden
   const MAX_PAGINAS = 50;    // tope de hojas por documento
   let ultimoResultado = null; // { blob, ext, mime, filename }
   let installBannerReady = false;
@@ -38,6 +43,8 @@ let tipo = 'dos';
     tam = t;
     document.querySelectorAll('[data-tam]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    // Si ya había hojas, las miniaturas se actualizan a la nueva proporción.
+    if (tipo === 'una' && document.getElementById('pagesGrid')) { renderPaginas(); setEstadoSubida(null); }
     setTimeout(() => irPaso(3), 200);
   }
 
@@ -99,16 +106,20 @@ let tipo = 'dos';
         <div class="pages-panel">
           <div class="pages-status" id="pagesStatus"></div>
           <div class="pages-grid" id="pagesGrid"></div>
-          <div class="slot-upload-row">
-            <div class="upload-label">o subir hojas desde el dispositivo</div>
-            <div class="upload-chips">
-              <button class="upload-chip" type="button" onclick="abrirArchivo('uni')">${ICON_UP}<span>Elegir archivo</span></button>
+          <div class="doc-upload" id="docUpload" role="button" tabindex="0"
+               onclick="abrirArchivo('uni')"
+               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirArchivo('uni');}">
+            <div class="doc-upload-ico">${ICON_UP}</div>
+            <div class="doc-upload-body">
+              <div class="doc-upload-title" id="docUploadTitle">Subir documentos</div>
+              <div class="doc-upload-sub" id="docUploadSub">Una o varias hojas · se ajustan solas a la hoja ${tam === 'carta' ? 'carta' : 'oficio'}</div>
+              <div class="doc-upload-types"><span>PDF</span><span>JPG</span><span>PNG</span></div>
             </div>
           </div>
           <div class="pages-tip">
-            Escanea o sube <b>cada hoja</b> y se irán agregando una tras otra.
-            Puedes juntar hasta <b>${MAX_PAGINAS} páginas</b>. Cuando termines,
-            pulsa <b>Generar</b> para crear un solo archivo con todas.
+            Escanea con la cámara o <b>sube tus archivos</b> (puedes elegir varios a la vez;
+            cada página de un PDF se agrega como una hoja). Toca <b>Ajustar</b> en una
+            hoja para afinar bordes, girar o mejorar la imagen. Hasta <b>${MAX_PAGINAS} páginas</b>.
           </div>
         </div>`;
       paginas = [];
@@ -145,20 +156,30 @@ let tipo = 'dos';
     if (!grid) return;
     // Liberar object URLs anteriores para no acumular memoria.
     grid.querySelectorAll('img[data-blob]').forEach(img => {
-      if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+      const u = img.src;
+      img.removeAttribute('src');
+      if (u && u.startsWith('blob:')) URL.revokeObjectURL(u);
     });
     grid.innerHTML = '';
     grid.classList.toggle('empty', paginas.length === 0);
 
-    paginas.forEach((blob, i) => {
-      const url = URL.createObjectURL(blob);
+    // Las miniaturas tienen la proporción de la hoja elegida: así se ve cómo
+    // queda cada página encajada en el papel (oficio o carta).
+    const [sw, sh] = sheetSize();
+    grid.style.setProperty('--sheet-ratio', `${sw} / ${sh}`);
+
+    paginas.forEach((pag, i) => {
+      const url = URL.createObjectURL(pag.blob);
       const div = document.createElement('div');
       div.className = 'page-thumb';
       div.innerHTML = `
         <span class="page-num">${i + 1}</span>
         <img data-blob="1" src="${url}" alt="Hoja ${i + 1}">
-        <button type="button" class="page-del" title="Quitar esta hoja" aria-label="Quitar hoja ${i + 1}">✕</button>`;
+        <button type="button" class="page-del" title="Quitar esta hoja" aria-label="Quitar hoja ${i + 1}">✕</button>
+        <button type="button" class="page-adjust" title="Ajustar esta hoja" aria-label="Ajustar hoja ${i + 1}">✎ Ajustar</button>`;
       div.querySelector('.page-del').addEventListener('click', () => quitarPagina(i));
+      div.querySelector('.page-adjust').addEventListener('click', () => ajustarPagina(i));
+      div.querySelector('img').addEventListener('click', () => ajustarPagina(i));
       grid.appendChild(div);
     });
 
@@ -193,15 +214,29 @@ let tipo = 'dos';
     updateBtn();
   }
 
-  function agregarPagina(blob) {
+  function agregarPagina(pag, silencioso) {
     if (paginas.length >= MAX_PAGINAS) {
       showToast(`Máximo ${MAX_PAGINAS} hojas por documento`);
-      return;
+      return false;
     }
-    paginas.push(blob);
-    renderPaginas();
-    showToast(`Hoja ${paginas.length} agregada`);
+    paginas.push(pag);
+    if (!silencioso) {
+      renderPaginas();
+      showToast(`Hoja ${paginas.length} agregada`);
+    }
+    return true;
   }
+
+  // Abre el editor de esquinas/filtros sobre una hoja ya agregada para afinarla.
+  // Al confirmar, la hoja se REEMPLAZA en su misma posición.
+  function ajustarPagina(i) {
+    const pag = paginas[i];
+    if (!pag) return;
+    cropEditIndex = i;
+    cropInitQuad = pag.quad || null;
+    abrirRecorte('uni', pag.src || pag.blob, 'file', pag.filter || 'natural');
+  }
+  window.ajustarPagina = ajustarPagina;
 
   function quitarPagina(i) {
     paginas.splice(i, 1);
@@ -247,18 +282,225 @@ let tipo = 'dos';
   }
 
   function abrirArchivo(target) {
+    if (subiendoDocs) return;
     fileTarget = target;
     const inp = document.getElementById('fileInput');
     inp.value = '';
+    // En "una o varias hojas" se aceptan VARIOS archivos y también PDF.
+    // En "dos caras" se mantiene una sola imagen por cara.
+    if (target === 'uni') {
+      inp.multiple = true;
+      inp.accept = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/*';
+    } else {
+      inp.multiple = false;
+      inp.accept = 'image/*';
+    }
     inp.click();
   }
 
   function fileSelected(input) {
     if (!input.files.length) return;
+    if (fileTarget === 'uni') {
+      const files = Array.from(input.files);
+      input.value = '';
+      subirDocumentos(files);
+      return;
+    }
     const file = input.files[0];
     // Abre el editor de recorte antes de asignar la imagen al slot.
     abrirRecorte(fileTarget, file, 'file');
   }
+
+  // ============= Subida de documentos (una o varias hojas) =============
+  // Cada imagen subida y cada página de cada PDF se convierte en una hoja.
+  // Se AJUSTA AUTOMÁTICAMENTE: se toma la página completa, se gira a vertical
+  // si viene apaisada y se encaja en la hoja oficio/carta al generar. El
+  // usuario puede afinar cualquiera con "Ajustar" (esquinas, giro y filtros).
+  let subiendoDocs = false;
+  const QUAD_COMPLETO = () => ({
+    tl: { x: 0, y: 0 }, tr: { x: 1, y: 0 }, br: { x: 1, y: 1 }, bl: { x: 0, y: 1 }
+  });
+
+  const PDFJS_SRC = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+  const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  let pdfjsPromise = null;
+  function cargarPdfjs() {
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (pdfjsPromise) return pdfjsPromise;
+    pdfjsPromise = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = PDFJS_SRC;
+      s.async = true;
+      s.onload = () => {
+        if (!window.pdfjsLib) { pdfjsPromise = null; return rej(new Error('pdf.js no disponible')); }
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+        res(window.pdfjsLib);
+      };
+      s.onerror = () => { pdfjsPromise = null; rej(new Error('No se pudo cargar el lector de PDF. Revisa tu conexión.')); };
+      document.head.appendChild(s);
+    });
+    return pdfjsPromise;
+  }
+
+  function esPdf(file) {
+    return file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  }
+  function esImagen(file) {
+    return (file.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || '');
+  }
+
+  function canvasABlob(canvas, mime, q) {
+    return new Promise(r => canvas.toBlob(r, mime, q));
+  }
+
+  // Si la página viene apaisada, se gira 90° para que llene la hoja vertical.
+  function girarSiApaisado(canvas) {
+    if (canvas.width <= canvas.height * 1.08) return canvas;
+    return rotarCanvas90(canvas);
+  }
+
+  function rotarCanvas90(src) {
+    const c = document.createElement('canvas');
+    c.width = src.height;
+    c.height = src.width;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(c.width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(src, 0, 0);
+    return c;
+  }
+
+  function imagenACanvas(img, maxSide) {
+    let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const k = Math.min(1, maxSide / Math.max(w, h));
+    w = Math.round(w * k); h = Math.round(h * k);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#FFFFFF';           // PNG con transparencia → fondo blanco
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return c;
+  }
+
+  function hojaAutoAjustada(blob) {
+    return { blob, src: blob, quad: QUAD_COMPLETO(), filter: 'natural' };
+  }
+
+  function setEstadoSubida(texto) {
+    const box = document.getElementById('docUpload');
+    const title = document.getElementById('docUploadTitle');
+    const sub = document.getElementById('docUploadSub');
+    if (!box || !title || !sub) return;
+    if (texto) {
+      box.classList.add('busy');
+      title.textContent = 'Procesando…';
+      sub.textContent = texto;
+    } else {
+      box.classList.remove('busy');
+      title.textContent = 'Subir documentos';
+      sub.textContent = `Una o varias hojas · se ajustan solas a la hoja ${tam === 'carta' ? 'carta' : 'oficio'}`;
+    }
+  }
+
+  async function subirDocumentos(files) {
+    if (subiendoDocs || !files || !files.length) return;
+    const validos = files.filter(f => esPdf(f) || esImagen(f));
+    if (!validos.length) { showToast('Solo se aceptan PDF, JPG o PNG'); return; }
+    if (paginas.length >= MAX_PAGINAS) { showToast(`Máximo ${MAX_PAGINAS} hojas por documento`); return; }
+    subiendoDocs = true;
+    const antes = paginas.length;
+    let errores = 0, tope = false;
+    const MAX_SIDE = 3200;
+    try {
+      for (let fi = 0; fi < validos.length && !tope; fi++) {
+        const file = validos[fi];
+        const etiqueta = validos.length > 1 ? ` (archivo ${fi + 1} de ${validos.length})` : '';
+        try {
+          if (esPdf(file)) {
+            setEstadoSubida('Abriendo PDF' + etiqueta);
+            const pdfjs = await cargarPdfjs();
+            const data = new Uint8Array(await file.arrayBuffer());
+            const pdf = await pdfjs.getDocument({ data }).promise;
+            for (let n = 1; n <= pdf.numPages; n++) {
+              if (paginas.length >= MAX_PAGINAS) { tope = true; break; }
+              setEstadoSubida(`Página ${n} de ${pdf.numPages}` + etiqueta);
+              const page = await pdf.getPage(n);
+              const base = page.getViewport({ scale: 1 });
+              // ~2200 px en el lado corto: nítido al imprimir en oficio/carta.
+              const scale = Math.min(2200 / Math.min(base.width, base.height), MAX_SIDE / Math.max(base.width, base.height));
+              const vp = page.getViewport({ scale });
+              let c = document.createElement('canvas');
+              c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+              const ctx = c.getContext('2d');
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, c.width, c.height);
+              await page.render({ canvasContext: ctx, viewport: vp }).promise;
+              c = girarSiApaisado(c);
+              const blob = await canvasABlob(c, 'image/jpeg', 0.93);
+              if (blob) agregarPagina(hojaAutoAjustada(blob), true);
+              if (page.cleanup) page.cleanup();
+            }
+            if (pdf.destroy) pdf.destroy();
+          } else {
+            if (paginas.length >= MAX_PAGINAS) { tope = true; break; }
+            setEstadoSubida('Preparando imagen' + etiqueta);
+            const img = await loadImage(file);
+            let c = imagenACanvas(img, MAX_SIDE);
+            if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+            c = girarSiApaisado(c);
+            const mime = /png/i.test(file.type) ? 'image/png' : 'image/jpeg';
+            const blob = await canvasABlob(c, mime, 0.95);
+            if (blob) agregarPagina(hojaAutoAjustada(blob), true);
+          }
+        } catch (err) {
+          console.error(err);
+          errores++;
+        }
+        renderPaginas();
+      }
+    } finally {
+      subiendoDocs = false;
+      setEstadoSubida(null);
+      renderPaginas();
+    }
+    const agregadas = paginas.length - antes;
+    let msg = agregadas === 1 ? '1 hoja agregada y ajustada'
+      : agregadas > 1 ? `${agregadas} hojas agregadas y ajustadas` : 'No se agregaron hojas';
+    if (tope) msg += ` · se alcanzó el máximo de ${MAX_PAGINAS}`;
+    if (errores) msg += ` · ${errores} archivo${errores > 1 ? 's' : ''} no se pudo leer`;
+    if (agregadas && !tope && !errores) msg += ' · toca ✎ para afinar';
+    if (validos.length < files.length) msg += ' · se ignoraron archivos no compatibles';
+    showToast(msg);
+  }
+  window.subirDocumentos = subirDocumentos;
+
+  // Arrastrar y soltar archivos sobre la zona "Subir documentos" (PC).
+  document.addEventListener('dragover', e => {
+    const zone = e.target.closest && e.target.closest('#docUpload');
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.add('drag');
+  });
+  document.addEventListener('dragleave', e => {
+    const zone = e.target.closest && e.target.closest('#docUpload');
+    if (zone) zone.classList.remove('drag');
+  });
+  document.addEventListener('drop', e => {
+    const zone = e.target.closest && e.target.closest('#docUpload');
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.remove('drag');
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (files.length) subirDocumentos(files);
+  });
 
   // ============= Ajuste de esquinas (galería y cámara) =============
   // Sistema de 4 esquinas independientes que forman un cuadrilátero libre.
@@ -272,16 +514,20 @@ let tipo = 'dos';
   let cropSource = 'file';  // 'file' | 'camera'
   let cropInitBox = null;   // {x, y, w, h} normalizado [0..1] respecto a la imagen capturada,
                             // para arrancar el cuadrilátero sobre el marco verde de la cámara
+  let cropInitQuad = null;  // {tl,tr,br,bl} normalizado [0..1]: esquinas de una hoja ya ajustada
+  let cropEditIndex = null; // índice de la hoja que se está re-ajustando (null = hoja nueva)
 
-  function abrirRecorte(target, blob, source) {
+  function abrirRecorte(target, blob, source, filtro) {
     cropTarget = target;
     cropSourceBlob = blob;
     cropSource = source || 'file';
-    cropEnhance = 'natural';
+    cropEnhance = filtro || 'natural';
     if (cropSource !== 'camera') cropInitBox = null;
     document.querySelectorAll('#filterBar .filter-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.f === 'natural');
+      b.classList.toggle('active', b.dataset.f === cropEnhance);
     });
+    const rot = document.getElementById('cropRotate');
+    if (rot) rot.style.display = target === 'uni' ? 'flex' : 'none';
     document.getElementById('cropInstr').textContent = cropSource === 'camera'
       ? 'Ajusta las esquinas verdes al borde del documento capturado'
       : 'Ajusta las esquinas verdes al borde del documento';
@@ -317,6 +563,21 @@ let tipo = 'dos';
     const disp = getImageDisplayRect();
     if (!disp.w || !disp.h) return;
     let x, y, w, h;
+    if (cropInitQuad) {
+      // Hoja ya ajustada (o auto-ajustada al subirla): se respetan sus esquinas.
+      const toDisp = p => ({
+        x: disp.x + clamp(p.x, 0, 1) * disp.w,
+        y: disp.y + clamp(p.y, 0, 1) * disp.h
+      });
+      cropQuad = {
+        tl: toDisp(cropInitQuad.tl), tr: toDisp(cropInitQuad.tr),
+        br: toDisp(cropInitQuad.br), bl: toDisp(cropInitQuad.bl)
+      };
+      document.getElementById('cropSvg').style.display = 'block';
+      document.getElementById('cropHandles').style.display = 'block';
+      drawCropQuad();
+      return;
+    }
     if (cropInitBox && cropInitBox.w > 0 && cropInitBox.h > 0) {
       // La cámara nos dejó la posición del marco verde (tarjeta o documento)
       // en coords normalizadas. Convertimos a coords del contenedor para que
@@ -444,9 +705,48 @@ let tipo = 'dos';
   }
 
   function reiniciarRecorte() {
+    // Para hojas subidas, "reiniciar" vuelve al ajuste automático (página completa).
+    if (cropTarget === 'uni' && cropSource === 'file') cropInitQuad = QUAD_COMPLETO();
     initCropQuad();
   }
   window.reiniciarRecorte = reiniciarRecorte;
+
+  // Gira 90° (horario) la imagen que se está ajustando, conservando las
+  // esquinas ya marcadas (también giradas).
+  let rotandoRecorte = false;
+  async function rotarRecorte() {
+    if (!cropSourceBlob || rotandoRecorte) return;
+    rotandoRecorte = true;
+    try {
+      const disp = getImageDisplayRect();
+      let nq = null;
+      if (cropQuad && disp.w && disp.h) {
+        const norm = p => ({ x: (p.x - disp.x) / disp.w, y: (p.y - disp.y) / disp.h });
+        // Giro horario: (x, y) → (1 - y, x); las etiquetas de esquina rotan.
+        const rot = p => { const n = norm(p); return { x: 1 - n.y, y: n.x }; };
+        nq = { tl: rot(cropQuad.bl), tr: rot(cropQuad.tl), br: rot(cropQuad.tr), bl: rot(cropQuad.br) };
+      }
+      const img = await loadImage(cropSourceBlob);
+      const c = rotarCanvas90(imagenACanvas(img, 4000));
+      if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+      const mime = cropSourceBlob.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      const blob = await canvasABlob(c, mime, 0.95);
+      if (!blob) return;
+      cropSourceBlob = blob;
+      cropInitBox = null;
+      cropInitQuad = nq;
+      const el = document.getElementById('cropImage');
+      const prev = el.src;
+      el.onload = () => {
+        requestAnimationFrame(initCropQuad);
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      };
+      el.src = URL.createObjectURL(blob);
+    } finally {
+      rotandoRecorte = false;
+    }
+  }
+  window.rotarRecorte = rotarRecorte;
 
   function cancelarRecorte() {
     const inp = document.getElementById('fileInput');
@@ -469,6 +769,8 @@ let tipo = 'dos';
     cropQuad = null;
     cropDrag = null;
     cropInitBox = null;
+    cropInitQuad = null;
+    cropEditIndex = null;
   }
 
   function setFilter(f) {
@@ -646,11 +948,28 @@ let tipo = 'dos';
     if (!blob) { showToast('Error al recortar'); return; }
     const inp = document.getElementById('fileInput');
     if (inp) inp.value = '';
+    // Datos para poder volver a ajustar esta hoja más tarde.
+    const normQ = p => ({ x: p.x / src.naturalWidth, y: p.y / src.naturalHeight });
+    const pagina = {
+      blob,
+      src: cropSourceBlob,
+      quad: { tl: normQ(q.tl), tr: normQ(q.tr), br: normQ(q.br), bl: normQ(q.bl) },
+      filter: cropEnhance
+    };
+    if (src.src && src.src.startsWith('blob:')) URL.revokeObjectURL(src.src);
+    const editIdx = cropEditIndex;
     cerrarRecorteInterno();
 
     if (target === 'uni') {
-      // Modo multi-hoja: se AGREGA la hoja a la lista (no reemplaza).
-      agregarPagina(blob);
+      if (editIdx != null && paginas[editIdx]) {
+        // Re-ajuste de una hoja existente: se reemplaza en su lugar.
+        paginas[editIdx] = pagina;
+        renderPaginas();
+        showToast(`Hoja ${editIdx + 1} ajustada`);
+      } else {
+        // Modo multi-hoja: se AGREGA la hoja a la lista (no reemplaza).
+        agregarPagina(pagina);
+      }
     } else {
       const url = URL.createObjectURL(blob);
       assignBlob(target, blob);
@@ -996,7 +1315,7 @@ let tipo = 'dos';
       if (tipo === 'dos') {
         canvases.push(await dibujarHojaDos());
       } else {
-        for (const p of paginas) canvases.push(await dibujarHojaUna(p));
+        for (const p of paginas) canvases.push(await dibujarHojaUna(p.blob));
       }
       if (!canvases.length) { showToast('Agrega al menos una hoja'); btn.disabled = false; btn.textContent = original; return; }
 
