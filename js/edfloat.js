@@ -20,7 +20,7 @@
   const toggle = $('edFloatToggle');
   if (!work || !layer || !rail || !panel || !toggle) return;
 
-  const KEY = 'edFloat:v2';
+  const KEY = 'edFloat:v3';
   const MIN_H = 70;
   // La tira de herramientas es angosta (una columna); el panel, más ancho.
   const minW = id => (id === 'rail' ? 48 : 120);
@@ -45,6 +45,17 @@
   const zoomBox = document.querySelector('#appEditor .ed-zoom');
   const zoomOrigen = zoomBox ? { parent: zoomBox.parentNode, next: zoomBox.nextSibling } : null;
 
+  // Botones rápidos flotando en la esquina superior derecha de la foto, solo
+  // con ícono: Otra foto, deshacer, rehacer y Guardar. «Original» y «Fijar
+  // controles» van en la tira. Al fijar, todos vuelven a la barra de arriba.
+  const barraAcciones = document.querySelector('#appEditor .ed-actions');
+  const accionesOrig = barraAcciones ? [...barraAcciones.children] : [];
+  const otraFoto = accionesOrig.find(b => !b.id);
+  const rapidos = [otraFoto, $('edUndo'), $('edRedo'), $('edExport')].filter(Boolean);
+  const enTira = [$('edCompare'), $('edFloatToggle')].filter(Boolean);
+  const esquina = document.createElement('div');
+  esquina.className = 'ed-float-quick';
+
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const esMovil = () => layer.clientWidth < 600;
   const perfil = () => (esMovil() ? 'm' : 'd');
@@ -60,7 +71,7 @@
     }
     if (id === 'rail') return { x: 10, y: 10, w: TIRA, h: Math.min(H - 20, 860), min: false };
     const w = Math.min(320, Math.round(W * 0.4));
-    return { x: W - w - 10, y: 10, w, h: H - 20, min: false };
+    return { x: W - w - 10, y: 62, w, h: H - 72, min: false };
   }
 
   const ventanas = {};
@@ -187,7 +198,10 @@
       ? 'Fijar las herramientas y controles al costado'
       : 'Mostrar las herramientas y controles flotando sobre la foto';
     if (flotando) {
+      enTira.forEach(b => tiraAcciones.appendChild(b));
       if (zoomBox) tiraAcciones.appendChild(zoomBox);
+      rapidos.forEach(b => esquina.appendChild(b));
+      layer.appendChild(esquina);
       ventanas.rail.body.appendChild(tiraAcciones);
       Object.keys(ventanas).forEach(id => {
         const v = ventanas[id];
@@ -204,6 +218,8 @@
       });
       if (zoomBox && zoomOrigen) zoomOrigen.parent.insertBefore(zoomBox, zoomOrigen.next && zoomOrigen.next.parentNode === zoomOrigen.parent ? zoomOrigen.next : null);
       if (tiraAcciones.parentNode) tiraAcciones.parentNode.removeChild(tiraAcciones);
+      if (barraAcciones) accionesOrig.forEach(b => barraAcciones.appendChild(b));
+      if (esquina.parentNode) esquina.parentNode.removeChild(esquina);
     }
   }
 

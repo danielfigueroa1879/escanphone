@@ -2292,8 +2292,24 @@ body.dark .amp-aviso { background: rgba(255, 65, 71, 0.12); border-color: rgba(2
   .ed-float[data-id="rail"] .ed-tool:hover { background: rgb(255 255 255 / .14); color: #fff; }
   .ed-float[data-id="rail"] .ed-tool[aria-pressed="true"] { background: rgb(255 255 255 / .26); color: #fff; border-color: rgb(255 255 255 / .35); }
   /* Botones Guardar / deshacer / rehacer / Original / Otra foto / Fijar dentro de la tira */
-  /* La barra superior con sus botones queda fija arriba en la pantalla completa */
-  .ed-work.ed-floating .ed-top { flex: none; position: relative; z-index: 4; }
+  /* En la pantalla completa la barra de arriba se oculta: sus botones flotan
+     sobre la foto (esquina superior derecha) o van en la tira. */
+  .ed-work.ed-floating .ed-top { display: none; }
+  .ed-float-quick {
+    position: absolute; top: 10px; right: 10px; z-index: 50; pointer-events: auto;
+    display: flex; gap: 6px; align-items: center;
+  }
+  .ed-float-quick .ed-btn {
+    width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%;
+    background: rgb(38 38 44 / .5); border: 1px solid rgb(255 255 255 / .16); color: #fff;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    box-shadow: 0 2px 8px rgb(0 0 0 / .25);
+  }
+  .ed-float-quick .ed-btn .ed-txt, .ed-float-quick .ed-btn .ed-txt.ed-keep { display: none; }
+  .ed-float-quick .ed-btn svg { width: 20px; height: 20px; stroke-width: 1.6; }
+  .ed-float-quick .ed-btn:hover:not(:disabled) { background: rgb(38 38 44 / .72); border-color: rgb(255 255 255 / .3); }
+  .ed-float-quick .ed-btn:disabled { opacity: .45; }
+  .ed-float-quick #edExport { margin-left: 4px; }
   .ed-float-acts .ed-zoom {
     position: static; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, 40px);
     justify-content: center; gap: 2px; padding: 2px 0 0; margin-top: 2px;
