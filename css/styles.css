@@ -2066,6 +2066,13 @@ body.dark .amp-aviso { background: rgba(255, 65, 71, 0.12); border-color: rgba(2
     position: absolute; pointer-events: none; border: 1.5px solid #fff; border-radius: 50%;
     box-shadow: 0 0 0 1px rgb(0 0 0 / .55); transform: translate(-50%, -50%);
   }
+  .ed-ring.preview { border-width: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / .55), 0 0 0 9999px rgb(0 0 0 / .08); }
+  .ed-clone-sw {
+    width: 18px; height: 18px; border-radius: 50%; flex: none;
+    border: 1.5px solid var(--line-strong);
+    background-image: linear-gradient(45deg, transparent 45%, var(--ink-mute) 45% 55%, transparent 55%);
+  }
+  #edCloneColor:not(:disabled) .ed-clone-sw { background-image: none; }
   .ed-status {
     display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; padding: 8px 12px;
     font-size: 12px; color: var(--ink-mute); border-top: 1px solid var(--line);
