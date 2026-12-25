@@ -2348,6 +2348,80 @@ body.dark .amp-aviso { background: rgba(255, 65, 71, 0.12); border-color: rgba(2
     .ed-float .ed-tab { font-size: 12px; padding: 10px 2px 8px; }
   }
 
+  /* ===== Guardar / Guardar como ===== */
+  .ed-sheet footer.ed-save-foot { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+  .ed-save-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ed-save-opt {
+    display: flex; align-items: center; gap: 10px; text-align: left; padding: 12px 14px; min-height: 60px;
+    border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--ink);
+    font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .ed-save-opt svg { width: 24px; height: 24px; flex: none; }
+  .ed-save-opt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ed-save-opt strong { font-size: 15px; }
+  .ed-save-opt small { font-size: 12px; color: var(--ink-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ed-save-opt:hover { border-color: var(--ink-soft); }
+  .ed-save-opt.ed-save-main { background: var(--btn-primary-bg); color: var(--btn-primary-fg); border-color: var(--btn-primary-bg); }
+  .ed-save-opt.ed-save-main small { color: inherit; opacity: .75; }
+  .ed-save-opt[aria-expanded="true"] { border-color: var(--brand); box-shadow: 0 0 0 1.5px var(--brand); }
+  .ed-save-as { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1.5px dashed var(--line); border-radius: 12px; }
+  .ed-save-name { display: flex; gap: 8px; }
+  .ed-save-name input {
+    flex: 1; min-width: 0; border: 1.5px solid var(--line); background: var(--surface-2); color: var(--ink);
+    border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 15px;
+  }
+  .ed-save-name select { width: auto; flex: none; }
+  .ed-save-as .ed-row { justify-content: flex-end; }
+  .ed-save-as .ed-row .ed-btn { flex: 0 1 auto; }
+  .ed-save-opts > * { min-width: 0; }
+  .ed-save-opts, .ed-save-as { min-width: 0; max-width: 100%; }
+  .ed-sheet { min-width: 0; }
+  .ed-sheet footer.ed-save-foot { min-width: 0; }
+  @media (max-width: 520px) { .ed-save-opts { grid-template-columns: minmax(0, 1fr); } }
+  /* Celular horizontal: los botones de la esquina un poco más chicos */
+  @media (max-height: 520px) and (orientation: landscape) {
+    .ed-float-quick .ed-btn { width: 36px; height: 36px; min-height: 36px; }
+    .ed-sheet-body img { max-height: 38vh; }
+  }
+
+  /* ===== Panel «Controles» con el mismo formato oscuro y semitransparente de
+     la tira de herramientas (no blanco). Se redefinen los colores del tema
+     dentro del panel, así todo su contenido se adapta. ===== */
+  .ed-float[data-id="panel"] {
+    --surface: rgb(38 38 44 / .55);
+    --surface-2: rgb(255 255 255 / .08);
+    --ink: #ffffff;
+    --ink-soft: rgb(255 255 255 / .82);
+    --ink-mute: rgb(255 255 255 / .62);
+    --line: rgb(255 255 255 / .16);
+    --line-strong: rgb(255 255 255 / .3);
+    --btn-primary-bg: rgb(255 255 255 / .26);
+    --btn-primary-fg: #ffffff;
+    --ed-check-a: rgb(255 255 255 / .12);
+    --ed-check-b: rgb(255 255 255 / .04);
+    color: #fff;
+    background: rgb(38 38 44 / .55);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    border: 1px solid rgb(255 255 255 / .14);
+    box-shadow: 0 6px 18px rgb(0 0 0 / .3);
+    color-scheme: dark;
+  }
+  .ed-float[data-id="panel"] .ed-float-head { background: transparent; border-bottom-color: rgb(255 255 255 / .12); }
+  .ed-float[data-id="panel"] .ed-float-title { color: rgb(255 255 255 / .82); }
+  .ed-float[data-id="panel"] .ed-float-grip { color: rgb(255 255 255 / .7); }
+  .ed-float[data-id="panel"] .ed-float-btn { color: rgb(255 255 255 / .85); }
+  .ed-float[data-id="panel"] .ed-float-btn:hover { background: rgb(255 255 255 / .14); }
+  .ed-float[data-id="panel"] .ed-tab[aria-selected="true"] { border-bottom-color: #fff; }
+  .ed-float[data-id="panel"] .ed-sw { border-color: rgb(255 255 255 / .35); }
+  .ed-float[data-id="panel"] .ed-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px rgb(38 38 44 / .9), 0 0 0 4px #fff; }
+  .ed-float[data-id="panel"] .ed-btn.ed-primary { background: #fff; color: #111; border-color: #fff; }
+  .ed-float[data-id="panel"] input[type="range"] { accent-color: #fff; }
+  .ed-float[data-id="panel"] .ed-check input { accent-color: #fff; }
+  .ed-float[data-id="panel"] select option { background: #26262c; color: #fff; }
+  .ed-float[data-id="panel"] .ed-float-resize {
+    background: linear-gradient(135deg, transparent 0 50%, rgb(255 255 255 / .6) 50% 56%, transparent 56% 66%, rgb(255 255 255 / .6) 66% 72%, transparent 72% 82%, rgb(255 255 255 / .6) 82% 88%, transparent 88%);
+  }
+
   /* =====================  UNIR PDF: hojas en miniatura  ===================== */
   @media (min-width: 900px) { #pdfMerge.container { max-width: min(1480px, 94vw); } }
   .mg-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
