@@ -2204,6 +2204,62 @@ body.dark .amp-aviso { background: rgba(255, 65, 71, 0.12); border-color: rgba(2
     .ed-file { flex-basis: 100%; }
   }
 
+  /* ==========  Editor: controles flotantes sobre la foto  ========== */
+  .ed-stage-box { position: relative; min-width: 0; }
+  .ed-float-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+  .ed-floating .ed-main { grid-template-columns: minmax(0, 1fr); }
+  .ed-floating { scroll-margin-top: 70px; }
+  .ed-floating .ed-stage { height: calc(100vh - 170px); height: calc(100dvh - 170px); min-height: 420px; }
+  .ed-float {
+    position: absolute; pointer-events: auto; display: flex; flex-direction: column;
+    min-width: 120px; min-height: 34px; overflow: hidden;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border: 1.5px solid var(--line-strong); border-radius: 12px;
+    box-shadow: 0 10px 30px rgb(0 0 0 / .28);
+  }
+  .ed-float.moving { box-shadow: 0 14px 40px rgb(0 0 0 / .38); opacity: .96; }
+  .ed-float-head {
+    flex: none; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px;
+    border-bottom: 1px solid var(--line); cursor: grab; touch-action: none;
+    -webkit-user-select: none; user-select: none; background: var(--surface-2);
+  }
+  .ed-float.moving .ed-float-head { cursor: grabbing; }
+  .ed-float-grip { color: var(--ink-mute); font-size: 14px; line-height: 1; }
+  .ed-float-title {
+    flex: 1; min-width: 0; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ed-float-btn {
+    width: 28px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+    font: inherit; font-size: 16px; font-weight: 800; line-height: 1; cursor: pointer; padding: 0;
+  }
+  .ed-float-btn:hover { background: var(--surface); }
+  .ed-float-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .ed-float.minimized .ed-float-body, .ed-float.minimized .ed-float-resize { display: none; }
+  .ed-float.minimized .ed-float-head { border-bottom: 0; }
+  .ed-float-resize {
+    position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 0 50%, var(--ink-mute) 50% 56%, transparent 56% 66%, var(--ink-mute) 66% 72%, transparent 72% 82%, var(--ink-mute) 82% 88%, transparent 88%);
+    border-bottom-right-radius: 10px; z-index: 2;
+  }
+  /* Contenido dentro de las ventanas: ocupa todo el alto y hace scroll */
+  .ed-float .ed-rail {
+    display: grid; grid-template-columns: repeat(auto-fill, 44px); grid-auto-rows: 44px;
+    justify-content: center; align-content: start; gap: 4px; padding: 8px 8px 22px;
+    border: 0; height: 100%; overflow-y: auto; order: 0;
+  }
+  .ed-float .ed-rail hr { display: none; }
+  .ed-float .ed-panel { border: 0; height: 100%; min-height: 0; order: 0; }
+  .ed-float .ed-tabs { flex: none; }
+  .ed-float .ed-pane { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 12px 12px 26px; }
+  @media (max-width: 899px) {
+    .ed-floating .ed-stage { height: calc(100vh - 215px); height: calc(100dvh - 215px); min-height: 360px; }
+  }
+  @media (max-width: 520px) {
+    .ed-float .ed-tab { font-size: 12px; padding: 10px 2px 8px; }
+  }
+
   /* =====================  UNIR PDF: hojas en miniatura  ===================== */
   @media (min-width: 900px) { #pdfMerge.container { max-width: min(1480px, 94vw); } }
   .mg-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }

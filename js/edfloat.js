@@ -1,0 +1,207 @@
+/* ============================================================================
+   Editor de fotos — controles flotantes sobre la imagen.
+   La barra de herramientas y el panel de controles se muestran como ventanas
+   ENCIMA de la foto. Cada ventana se puede:
+     · mover   → arrastrando su barra superior,
+     · agrandar/achicar → arrastrando la esquina inferior derecha,
+     · minimizar → botón «–» (queda solo la barra),
+   y con «Fijar controles» vuelven a su lugar de siempre (al costado en PC,
+   debajo en el celular). Posición, tamaño y modo se recuerdan en el equipo.
+   Funciona con mouse y con el dedo (Pointer Events).
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const work = $('edWork');
+  const layer = $('edFloatLayer');
+  const rail = document.querySelector('#appEditor .ed-rail');
+  const panel = document.querySelector('#appEditor .ed-panel');
+  const toggle = $('edFloatToggle');
+  if (!work || !layer || !rail || !panel || !toggle) return;
+
+  const KEY = 'edFloat:v1';
+  const MIN_W = 120, MIN_H = 70, HEAD = 34;
+
+  let estado = {};
+  try { estado = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { estado = {}; }
+  const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(estado)); } catch (_) {} };
+
+  // Lugar original de cada bloque, para devolverlo al fijar los controles.
+  const origen = new Map();
+  [rail, panel].forEach(el => origen.set(el, { parent: el.parentNode, next: el.nextSibling }));
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const esMovil = () => layer.clientWidth < 600;
+  const perfil = () => (esMovil() ? 'm' : 'd');
+
+  // Posiciones iniciales pensadas para cada tamaño de pantalla.
+  function porDefecto(id) {
+    const W = layer.clientWidth, H = layer.clientHeight;
+    if (esMovil()) {
+      if (id === 'rail') return { x: 6, y: 6, w: W - 12, h: Math.min(150, Math.round(H * 0.3)), min: false };
+      const h = Math.round(H * 0.38);
+      return { x: 6, y: H - h - 6, w: W - 12, h, min: false };
+    }
+    if (id === 'rail') return { x: 10, y: 10, w: 116, h: Math.min(H - 20, 560), min: false };
+    const w = Math.min(320, Math.round(W * 0.4));
+    return { x: W - w - 10, y: 10, w, h: H - 20, min: false };
+  }
+
+  const ventanas = {};
+
+  function crearVentana(id, titulo, contenido) {
+    const win = document.createElement('div');
+    win.className = 'ed-float';
+    win.dataset.id = id;
+    win.innerHTML = `
+      <div class="ed-float-head" title="Arrastra para mover">
+        <span class="ed-float-grip" aria-hidden="true">⠿</span>
+        <span class="ed-float-title">${titulo}</span>
+        <button type="button" class="ed-float-btn" data-act="min" title="Minimizar" aria-label="Minimizar ${titulo}">–</button>
+      </div>
+      <div class="ed-float-body"></div>
+      <div class="ed-float-resize" title="Arrastra para cambiar el tamaño" aria-hidden="true"></div>`;
+    const body = win.querySelector('.ed-float-body');
+    ventanas[id] = { win, body, contenido };
+
+    // Mover arrastrando la barra superior.
+    const head = win.querySelector('.ed-float-head');
+    arrastre(head, (dx, dy, ini) => {
+      const r = rect(id);
+      r.x = clamp(ini.x + dx, 0, Math.max(0, layer.clientWidth - 60));
+      r.y = clamp(ini.y + dy, 0, Math.max(0, layer.clientHeight - HEAD));
+      aplicar(id);
+    }, id);
+
+    // Cambiar tamaño desde la esquina.
+    const grip = win.querySelector('.ed-float-resize');
+    arrastre(grip, (dx, dy, ini) => {
+      const r = rect(id);
+      r.w = clamp(ini.w + dx, MIN_W, layer.clientWidth - r.x);
+      r.h = clamp(ini.h + dy, MIN_H, layer.clientHeight - r.y);
+      r.min = false;
+      aplicar(id);
+    }, id);
+
+    win.querySelector('[data-act="min"]').addEventListener('click', () => {
+      const r = rect(id);
+      r.min = !r.min;
+      aplicar(id);
+      guardar();
+    });
+    // Doble toque en la barra: minimizar / restaurar.
+    head.addEventListener('dblclick', e => {
+      if (e.target.closest('.ed-float-btn')) return;
+      const r = rect(id); r.min = !r.min; aplicar(id); guardar();
+    });
+    // La ventana tocada pasa al frente.
+    win.addEventListener('pointerdown', () => alFrente(id), true);
+    return win;
+  }
+
+  let zTop = 3;
+  function alFrente(id) { ventanas[id].win.style.zIndex = ++zTop; }
+
+  function rect(id) {
+    const p = perfil();
+    estado[p] = estado[p] || {};
+    if (!estado[p][id]) estado[p][id] = porDefecto(id);
+    return estado[p][id];
+  }
+
+  function aplicar(id) {
+    const v = ventanas[id]; if (!v) return;
+    const W = layer.clientWidth, H = layer.clientHeight;
+    if (!W || !H) return;
+    const r = rect(id);
+    // Que la ventana nunca quede fuera de la foto (p. ej. al girar el celular).
+    r.w = clamp(r.w, MIN_W, W);
+    r.h = clamp(r.h, MIN_H, H);
+    r.x = clamp(r.x, 0, Math.max(0, W - Math.min(r.w, 60)));
+    r.y = clamp(r.y, 0, Math.max(0, H - HEAD));
+    if (r.x + r.w > W) r.x = Math.max(0, W - r.w);
+    if (!r.min && r.y + r.h > H) r.y = Math.max(0, H - r.h);
+    const s = v.win.style;
+    s.left = r.x + 'px'; s.top = r.y + 'px'; s.width = r.w + 'px';
+    s.height = r.min ? HEAD + 'px' : r.h + 'px';
+    v.win.classList.toggle('minimized', !!r.min);
+    const b = v.win.querySelector('[data-act="min"]');
+    b.textContent = r.min ? '▢' : '–';
+    b.title = r.min ? 'Restaurar' : 'Minimizar';
+  }
+
+  // Arrastre con mouse o dedo: llama a mover(dx, dy, rectInicial).
+  function arrastre(el, mover, id) {
+    el.addEventListener('pointerdown', e => {
+      if (e.button > 0 || e.target.closest('.ed-float-btn')) return;
+      e.preventDefault();
+      const ini = Object.assign({}, rect(id));
+      const sx = e.clientX, sy = e.clientY;
+      el.setPointerCapture(e.pointerId);
+      ventanas[id].win.classList.add('moving');
+      const mv = ev => { if (ev.pointerId === e.pointerId) mover(ev.clientX - sx, ev.clientY - sy, ini); };
+      const up = ev => {
+        if (ev.pointerId !== e.pointerId) return;
+        el.removeEventListener('pointermove', mv);
+        el.removeEventListener('pointerup', up);
+        el.removeEventListener('pointercancel', up);
+        ventanas[id].win.classList.remove('moving');
+        guardar();
+      };
+      el.addEventListener('pointermove', mv);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+    });
+  }
+
+  crearVentana('rail', 'Herramientas', rail);
+  crearVentana('panel', 'Controles', panel);
+
+  let flotando = false;
+  function setFlotante(on) {
+    flotando = !!on;
+    estado.flotante = flotando;
+    guardar();
+    work.classList.toggle('ed-floating', flotando);
+    toggle.setAttribute('aria-pressed', String(flotando));
+    const txt = $('edFloatToggleTxt');
+    if (txt) txt.textContent = flotando ? 'Fijar controles' : 'Controles sobre la foto';
+    toggle.title = flotando
+      ? 'Fijar las herramientas y controles al costado'
+      : 'Mostrar las herramientas y controles flotando sobre la foto';
+    if (flotando) {
+      Object.keys(ventanas).forEach(id => {
+        const v = ventanas[id];
+        v.body.appendChild(v.contenido);
+        layer.appendChild(v.win);
+      });
+      requestAnimationFrame(() => Object.keys(ventanas).forEach(aplicar));
+    } else {
+      Object.keys(ventanas).forEach(id => {
+        const v = ventanas[id];
+        const o = origen.get(v.contenido);
+        o.parent.insertBefore(v.contenido, o.next && o.next.parentNode === o.parent ? o.next : null);
+        if (v.win.parentNode) v.win.parentNode.removeChild(v.win);
+      });
+    }
+  }
+
+  toggle.addEventListener('click', () => setFlotante(!flotando));
+
+  // Al cambiar el tamaño de la foto (girar el celular, achicar la ventana…)
+  // las ventanas se reacomodan dentro de ella.
+  if (window.ResizeObserver) new ResizeObserver(() => { if (flotando) Object.keys(ventanas).forEach(aplicar); }).observe(layer);
+  else window.addEventListener('resize', () => { if (flotando) Object.keys(ventanas).forEach(aplicar); });
+
+  // Al abrir una foto, se baja la vista hasta el editor para que la foto con
+  // sus controles quede entera en la pantalla.
+  new MutationObserver(() => {
+    if (!work.hidden && flotando) {
+      requestAnimationFrame(() => work.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  }).observe(work, { attributes: true, attributeFilter: ['hidden'] });
+
+  // Por defecto los controles van SOBRE la foto (salvo que el usuario los fije).
+  setFlotante(estado.flotante !== false);
+})();
