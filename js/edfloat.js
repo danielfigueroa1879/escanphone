@@ -46,6 +46,10 @@
     .filter(Boolean);
   const tiraAcciones = document.createElement('div');
   tiraAcciones.className = 'ed-float-acts';
+  // El zoom (− 100% +) también va en la tira, para recorrer la foto sin que
+  // un panel lo tape.
+  const zoomBox = document.querySelector('#appEditor .ed-zoom');
+  const zoomOrigen = zoomBox ? { parent: zoomBox.parentNode, next: zoomBox.nextSibling } : null;
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const esMovil = () => layer.clientWidth < 600;
@@ -181,6 +185,7 @@
     estado.flotante = flotando;
     guardar();
     work.classList.toggle('ed-floating', flotando);
+    bloquearScroll();
     toggle.setAttribute('aria-pressed', String(flotando));
     const txt = $('edFloatToggleTxt');
     if (txt) txt.textContent = flotando ? 'Fijar controles' : 'Controles sobre la foto';
@@ -189,6 +194,7 @@
       : 'Mostrar las herramientas y controles flotando sobre la foto';
     if (flotando) {
       accionesTira.forEach(b => tiraAcciones.appendChild(b));
+      if (zoomBox) tiraAcciones.appendChild(zoomBox);
       ventanas.rail.body.appendChild(tiraAcciones);
       Object.keys(ventanas).forEach(id => {
         const v = ventanas[id];
@@ -204,24 +210,27 @@
         if (v.win.parentNode) v.win.parentNode.removeChild(v.win);
       });
       if (barraAcciones) accionesOrig.forEach(b => barraAcciones.appendChild(b));
+      if (zoomBox && zoomOrigen) zoomOrigen.parent.insertBefore(zoomBox, zoomOrigen.next && zoomOrigen.next.parentNode === zoomOrigen.parent ? zoomOrigen.next : null);
       if (tiraAcciones.parentNode) tiraAcciones.parentNode.removeChild(tiraAcciones);
     }
   }
 
   toggle.addEventListener('click', () => setFlotante(!flotando));
 
+  // Mientras el editor ocupa la pantalla, la página de atrás no se desplaza.
+  const vista = document.getElementById('appEditor');
+  function bloquearScroll() {
+    const activo = flotando && !work.hidden && vista && vista.offsetParent !== null;
+    document.documentElement.classList.toggle('ed-lock', !!activo);
+  }
+  new MutationObserver(bloquearScroll).observe(work, { attributes: true, attributeFilter: ['hidden'] });
+  if (vista) new MutationObserver(bloquearScroll).observe(vista, { attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+
   // Al cambiar el tamaño de la foto (girar el celular, achicar la ventana…)
   // las ventanas se reacomodan dentro de ella.
   if (window.ResizeObserver) new ResizeObserver(() => { if (flotando) Object.keys(ventanas).forEach(aplicar); }).observe(layer);
   else window.addEventListener('resize', () => { if (flotando) Object.keys(ventanas).forEach(aplicar); });
 
-  // Al abrir una foto, se baja la vista hasta el editor para que la foto con
-  // sus controles quede entera en la pantalla.
-  new MutationObserver(() => {
-    if (!work.hidden && flotando) {
-      requestAnimationFrame(() => work.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    }
-  }).observe(work, { attributes: true, attributeFilter: ['hidden'] });
 
   // Por defecto los controles van SOBRE la foto (salvo que el usuario los fije).
   setFlotante(estado.flotante !== false);
