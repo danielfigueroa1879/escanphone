@@ -393,13 +393,14 @@
     if (tool === 'crop') { cropDown(p); pointerId = e.pointerId; view.setPointerCapture(e.pointerId); return; }
     if (tool === 'select') { selDown(p); pointerId = e.pointerId; view.setPointerCapture(e.pointerId); requestRender(); return; }
     if (tool === 'recolor') { recolorAt(p); return; }
-    if (isFx(tool)) { fxDown(p); pointerId = e.pointerId; view.setPointerCapture(e.pointerId); return; }
+    if (isFx(tool)) { fxDown(p); pointerId = e.pointerId; view.setPointerCapture(e.pointerId); updateRing(e); return; }
     if (tool === 'text') {
       if (drawText(drawLayer.getContext('2d'), p)) { pushHistory(); render(); }
       else $('edTextValue').focus();
       return;
     }
     pointerId = e.pointerId; view.setPointerCapture(e.pointerId);
+    updateRing(e);
     drawing = true; start = last = p; points = [p];
     if (strokeLayer.width !== base.width || strokeLayer.height !== base.height) strokeLayer = mk(base.width, base.height);
     if (tool === 'eraser') eraseSeg(p, p);
@@ -430,6 +431,7 @@
   function endPointer(e) {
     if (e.pointerId !== pointerId) return;
     pointerId = null;
+    if (e.pointerType !== 'mouse') { ring.hidden = true; ringPos = null; }
     if (tool === 'crop') { cropMode = null; return; }
     if (tool === 'select') { selUp(); return; }
     if (isFx(tool)) { fxUp(); return; }
@@ -443,7 +445,7 @@
   }
   view.addEventListener('pointerup', endPointer);
   view.addEventListener('pointercancel', endPointer);
-  view.addEventListener('pointerleave', () => { ring.hidden = true; });
+  view.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { ring.hidden = true; ringPos = null; } });
 
   function eraseSeg(a, b) {
     const ctx = drawLayer.getContext('2d');
@@ -451,13 +453,33 @@
     ctx.lineCap = 'round'; ctx.lineWidth = lineW(); ctx.strokeStyle = '#000';
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x + .01, b.y); ctx.stroke(); ctx.restore();
   }
+  // Círculo que muestra el tamaño real del pincel. Con mouse sigue al
+  // puntero; con el dedo o lápiz se ve mientras se pinta. Al mover el
+  // deslizador de tamaño se agranda/achica al instante (vista previa).
+  let ringPos = null, ringTimer = null;
+  const usaAro = t => t === 'brush' || t === 'eraser' || isFx(t);
+  const aroDiam = () => Math.max(isFx(tool) ? +$('edFxSize').value : +$('edSize').value, 4);
   function updateRing(e) {
-    const fxT = isFx(tool);
-    if (e.pointerType !== 'mouse' || spaceDown || !(tool === 'brush' || tool === 'eraser' || fxT)) { ring.hidden = true; return; }
-    const sr = stage.getBoundingClientRect(), d = fxT ? +$('edFxSize').value : +$('edSize').value;
+    const tocando = e.pointerType !== 'mouse' && e.pointerId === pointerId;
+    if ((e.pointerType !== 'mouse' && !tocando) || spaceDown || !usaAro(tool)) { if (!ringTimer) ring.hidden = true; return; }
+    const sr = stage.getBoundingClientRect();
+    ringPos = { x: e.clientX - sr.left, y: e.clientY - sr.top, mouse: e.pointerType === 'mouse' };
+    clearTimeout(ringTimer); ringTimer = null;
+    ring.classList.remove('preview');
     ring.hidden = false;
-    ring.style.width = ring.style.height = Math.max(d, 4) + 'px';
-    ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
+    ring.style.width = ring.style.height = aroDiam() + 'px';
+    ring.style.left = ringPos.x + 'px'; ring.style.top = ringPos.y + 'px';
+  }
+  function previewRing() {
+    if (!loaded || !usaAro(tool)) return;
+    const pos = ringPos && ringPos.mouse ? ringPos : { x: stage.clientWidth / 2, y: stage.clientHeight / 2 };
+    ring.hidden = false;
+    ring.classList.add('preview');
+    ring.style.width = ring.style.height = aroDiam() + 'px';
+    ring.style.left = pos.x + 'px'; ring.style.top = pos.y + 'px';
+    clearTimeout(ringTimer);
+    ringTimer = setTimeout(() => { ringTimer = null; ring.classList.remove('preview'); if (!(ringPos && ringPos.mouse)) ring.hidden = true; }, 1200);
+    requestRender();   // el círculo del origen del tampón también cambia de tamaño
   }
 
   // ---------- Recorte ----------
@@ -1051,12 +1073,41 @@
     blur: 'Pinta para suavizar: alisa la piel, quita grano o desenfoca el fondo. Repite el trazo para más efecto.'
   };
   let cloneSrc = null, cloneOff = null, cloneArm = false, hoverPt = null;
+  // Color promedio de la zona del origen (centro del círculo).
+  function colorEn(p) {
+    const W = base.width, H = base.height;
+    const rad = Math.max(1, Math.min(6, Math.round(fxRadius() / 4)));
+    const x = clamp(Math.round(p.x) - rad, 0, W - 1), y = clamp(Math.round(p.y) - rad, 0, H - 1);
+    const w = Math.max(1, Math.min(rad * 2 + 1, W - x)), h = Math.max(1, Math.min(rad * 2 + 1, H - y));
+    const tmp = mk(w, h), tc = tmp.getContext('2d', { willReadFrequently: true });
+    tc.drawImage(adjCanvas, x, y, w, h, 0, 0, w, h); tc.drawImage(drawLayer, x, y, w, h, 0, 0, w, h);
+    const d = tc.getImageData(0, 0, w, h).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    return '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+  }
+  function actualizarColorOrigen() {
+    const sw = $('edCloneColorSw');
+    if (!sw) return;
+    sw.style.background = cloneSrc ? colorEn(cloneSrc) : 'transparent';
+    $('edCloneColor').disabled = !cloneSrc;
+  }
   function setCloneSrc(p) {
     cloneSrc = p; cloneOff = null; cloneArm = false;
     $('edCloneSrc').textContent = '📍 Elegir origen';
     toast('Origen fijado. Ahora pinta donde quieras copiarlo.');
+    actualizarColorOrigen();
     render();
   }
+  // Pintar con el color del origen: toma el color de la zona que se está
+  // copiando y cambia al pincel con ese color.
+  $('edCloneColor').addEventListener('click', () => {
+    if (!cloneSrc) { toast('Primero elige el origen.'); return; }
+    const hex = colorEn(cloneSrc);
+    setColor(hex); $('edCustomColor').value = hex;
+    setTool('brush'); setTab('draw', true);
+    toast('Color del origen: ' + hex + ' · pinta con el pincel');
+  });
   $('edCloneSrc').addEventListener('click', () => {
     cloneArm = !cloneArm;
     $('edCloneSrc').textContent = cloneArm ? 'Toca la foto para elegir el origen…' : '📍 Elegir origen';
@@ -1200,7 +1251,7 @@
     $$('[data-warp]', root).forEach(x => x.setAttribute('aria-pressed', x === b));
     $('edFxHint').textContent = FX_HINTS[warpMode];
   }));
-  $('edFxSize').addEventListener('input', e => $('edFxSizeOut').textContent = e.target.value + ' px');
+  $('edFxSize').addEventListener('input', e => { $('edFxSizeOut').textContent = e.target.value + ' px'; previewRing(); });
   // Cada herramienta recuerda su propia intensidad (el tampón parte al 100 %).
   const fxStrength = { warp: 50, gloss: 50, clone: 100, blur: 60 };
   $('edFxStrength').addEventListener('input', e => {
@@ -1243,6 +1294,8 @@
     $('edFxGroup').hidden = !fxTool;
     $('edWarpModes').hidden = t !== 'warp';
     $('edCloneSrc').hidden = t !== 'clone';
+    $('edCloneColor').hidden = t !== 'clone';
+    if (t === 'clone') actualizarColorOrigen();
     cloneArm = false; $('edCloneSrc').textContent = '📍 Elegir origen';
     if (fxTool) {
       $('edFxHint').textContent = FX_HINTS[t === 'warp' ? warpMode : t];
@@ -1284,7 +1337,7 @@
     custom.setAttribute('aria-pressed', !SWATCHES.includes(c));
   }
 
-  $('edSize').addEventListener('input', e => $('edSizeOut').textContent = e.target.value + ' px');
+  $('edSize').addEventListener('input', e => { $('edSizeOut').textContent = e.target.value + ' px'; previewRing(); });
   $('edOpacity').addEventListener('input', e => $('edOpacityOut').textContent = e.target.value + ' %');
   $('edTextSize').addEventListener('input', e => $('edTextSizeOut').textContent = e.target.value + ' px');
   $('edClear').addEventListener('click', () => {
