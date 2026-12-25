@@ -20,8 +20,12 @@
   const toggle = $('edFloatToggle');
   if (!work || !layer || !rail || !panel || !toggle) return;
 
-  const KEY = 'edFloat:v1';
-  const MIN_W = 120, MIN_H = 70, HEAD = 34;
+  const KEY = 'edFloat:v2';
+  const MIN_H = 70;
+  // La tira de herramientas es angosta (una columna); el panel, más ancho.
+  const minW = id => (id === 'rail' ? 48 : 120);
+  const altoBarra = id => (id === 'rail' ? 22 : 34);
+  const TIRA = 52;   // ancho de la tira de herramientas: una sola columna
 
   let estado = {};
   try { estado = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { estado = {}; }
@@ -39,11 +43,12 @@
   function porDefecto(id) {
     const W = layer.clientWidth, H = layer.clientHeight;
     if (esMovil()) {
-      if (id === 'rail') return { x: 6, y: 6, w: W - 12, h: Math.min(150, Math.round(H * 0.3)), min: false };
+      // Tira vertical a la izquierda y controles abajo, al lado de la tira.
+      if (id === 'rail') return { x: 6, y: 6, w: TIRA, h: H - 12, min: false };
       const h = Math.round(H * 0.38);
-      return { x: 6, y: H - h - 6, w: W - 12, h, min: false };
+      return { x: TIRA + 12, y: H - h - 6, w: W - TIRA - 18, h, min: false };
     }
-    if (id === 'rail') return { x: 10, y: 10, w: 116, h: Math.min(H - 20, 560), min: false };
+    if (id === 'rail') return { x: 10, y: 10, w: TIRA, h: Math.min(H - 20, 860), min: false };
     const w = Math.min(320, Math.round(W * 0.4));
     return { x: W - w - 10, y: 10, w, h: H - 20, min: false };
   }
@@ -70,7 +75,7 @@
     arrastre(head, (dx, dy, ini) => {
       const r = rect(id);
       r.x = clamp(ini.x + dx, 0, Math.max(0, layer.clientWidth - 60));
-      r.y = clamp(ini.y + dy, 0, Math.max(0, layer.clientHeight - HEAD));
+      r.y = clamp(ini.y + dy, 0, Math.max(0, layer.clientHeight - altoBarra(id)));
       aplicar(id);
     }, id);
 
@@ -78,7 +83,7 @@
     const grip = win.querySelector('.ed-float-resize');
     arrastre(grip, (dx, dy, ini) => {
       const r = rect(id);
-      r.w = clamp(ini.w + dx, MIN_W, layer.clientWidth - r.x);
+      r.w = clamp(ini.w + dx, minW(id), layer.clientWidth - r.x);
       r.h = clamp(ini.h + dy, MIN_H, layer.clientHeight - r.y);
       r.min = false;
       aplicar(id);
@@ -116,15 +121,15 @@
     if (!W || !H) return;
     const r = rect(id);
     // Que la ventana nunca quede fuera de la foto (p. ej. al girar el celular).
-    r.w = clamp(r.w, MIN_W, W);
+    r.w = clamp(r.w, minW(id), W);
     r.h = clamp(r.h, MIN_H, H);
     r.x = clamp(r.x, 0, Math.max(0, W - Math.min(r.w, 60)));
-    r.y = clamp(r.y, 0, Math.max(0, H - HEAD));
+    r.y = clamp(r.y, 0, Math.max(0, H - altoBarra(id)));
     if (r.x + r.w > W) r.x = Math.max(0, W - r.w);
     if (!r.min && r.y + r.h > H) r.y = Math.max(0, H - r.h);
     const s = v.win.style;
     s.left = r.x + 'px'; s.top = r.y + 'px'; s.width = r.w + 'px';
-    s.height = r.min ? HEAD + 'px' : r.h + 'px';
+    s.height = r.min ? altoBarra(id) + 'px' : r.h + 'px';
     v.win.classList.toggle('minimized', !!r.min);
     const b = v.win.querySelector('[data-act="min"]');
     b.textContent = r.min ? '▢' : '–';
