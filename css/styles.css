@@ -2292,7 +2292,8 @@ body.dark .amp-aviso { background: rgba(255, 65, 71, 0.12); border-color: rgba(2
   .ed-float[data-id="rail"] .ed-tool:hover { background: rgb(255 255 255 / .14); color: #fff; }
   .ed-float[data-id="rail"] .ed-tool[aria-pressed="true"] { background: rgb(255 255 255 / .26); color: #fff; border-color: rgb(255 255 255 / .35); }
   /* Botones Guardar / deshacer / rehacer / Original / Otra foto / Fijar dentro de la tira */
-  .ed-floating .ed-top { display: none; }
+  /* La barra superior con sus botones queda fija arriba en la pantalla completa */
+  .ed-work.ed-floating .ed-top { flex: none; position: relative; z-index: 4; }
   .ed-float-acts .ed-zoom {
     position: static; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, 40px);
     justify-content: center; gap: 2px; padding: 2px 0 0; margin-top: 2px;

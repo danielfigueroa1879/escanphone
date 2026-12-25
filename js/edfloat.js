@@ -35,15 +35,9 @@
   const origen = new Map();
   [rail, panel].forEach(el => origen.set(el, { parent: el.parentNode, next: el.nextSibling }));
 
-  // Botones de la barra superior (Guardar, deshacer, rehacer, Original, Otra
-  // foto, Fijar): con los controles flotando también van en la tira de
-  // herramientas, sobre la foto. Al fijarlos vuelven arriba en su orden.
-  const barraAcciones = document.querySelector('#appEditor .ed-actions');
-  const accionesOrig = barraAcciones ? [...barraAcciones.children] : [];
-  const ordenTira = ['edExport', 'edUndo', 'edRedo', 'edCompare', null, 'edFloatToggle'];
-  const accionesTira = ordenTira
-    .map(id => id ? $(id) : accionesOrig.find(b => !b.id))   // null → «Otra foto» (sin id)
-    .filter(Boolean);
+  // La barra superior (Guardar, deshacer, rehacer, Original, Otra foto, Fijar)
+  // queda SIEMPRE fija arriba. En la tira solo va el zoom (− 100% +), para
+  // recorrer la foto sin que un panel lo tape.
   const tiraAcciones = document.createElement('div');
   tiraAcciones.className = 'ed-float-acts';
   // El zoom (− 100% +) también va en la tira, para recorrer la foto sin que
@@ -193,7 +187,6 @@
       ? 'Fijar las herramientas y controles al costado'
       : 'Mostrar las herramientas y controles flotando sobre la foto';
     if (flotando) {
-      accionesTira.forEach(b => tiraAcciones.appendChild(b));
       if (zoomBox) tiraAcciones.appendChild(zoomBox);
       ventanas.rail.body.appendChild(tiraAcciones);
       Object.keys(ventanas).forEach(id => {
@@ -209,7 +202,6 @@
         o.parent.insertBefore(v.contenido, o.next && o.next.parentNode === o.parent ? o.next : null);
         if (v.win.parentNode) v.win.parentNode.removeChild(v.win);
       });
-      if (barraAcciones) accionesOrig.forEach(b => barraAcciones.appendChild(b));
       if (zoomBox && zoomOrigen) zoomOrigen.parent.insertBefore(zoomBox, zoomOrigen.next && zoomOrigen.next.parentNode === zoomOrigen.parent ? zoomOrigen.next : null);
       if (tiraAcciones.parentNode) tiraAcciones.parentNode.removeChild(tiraAcciones);
     }
