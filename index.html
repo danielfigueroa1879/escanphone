@@ -833,7 +833,7 @@
   <input type="file" id="edInput" accept="image/*" style="display:none;">
 
   <div class="card" id="edDropCard">
-    <div class="drop-zone" id="edDrop" onclick="document.getElementById('edInput').click()">
+    <div class="drop-zone" id="edDrop" onclick="edElegirFoto()">
       <div class="dz-emoji">🖌️</div>
       <div class="dz-title">Sube tu foto</div>
       <div class="dz-sub">Toca aquí, arrastra o pega una imagen (JPG, PNG, WebP…)</div>
@@ -845,7 +845,7 @@
     <div class="ed-top">
       <span class="ed-file" id="edFileName">foto</span>
       <div class="ed-actions">
-        <button class="ed-btn" type="button" title="Abrir otra foto" onclick="document.getElementById('edInput').click()">
+        <button class="ed-btn" type="button" title="Abrir otra foto" onclick="edElegirFoto()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>
           <span class="ed-txt">Otra foto</span>
         </button>
@@ -1137,22 +1137,39 @@
 <div class="ed-modal" id="edExportModal" hidden role="dialog" aria-modal="true" aria-labelledby="edExportTitle">
   <div class="ed-sheet">
     <header>
-      <h2 id="edExportTitle">Tu foto está lista</h2>
+      <h2 id="edExportTitle">Guardar foto</h2>
       <button class="ed-btn ed-icon" id="edCloseExport" type="button" aria-label="Cerrar">✕</button>
     </header>
     <div class="ed-sheet-body"><img id="edExportImg" alt="Foto editada"></div>
-    <footer>
-      <div class="ed-row ed-export-opts">
-        <select id="edExportFormat" aria-label="Formato">
-          <option value="jpeg">JPG</option>
-          <option value="png">PNG</option>
-          <option value="webp">WebP</option>
-        </select>
-        <span id="edExportInfo" class="ed-export-info"></span>
+    <footer class="ed-save-foot">
+      <div class="ed-save-opts">
+        <button class="ed-save-opt ed-save-main" id="edSaveOver" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="5" rx="1"/></svg>
+          <span><strong>Guardar</strong><small id="edSaveOverSub">Reemplaza la foto original</small></span>
+        </button>
+        <button class="ed-save-opt" id="edSaveAsOpen" type="button" aria-expanded="false" aria-controls="edSaveAs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span><strong>Guardar como…</strong><small>Cambia el nombre o el formato, o compártela</small></span>
+        </button>
       </div>
-      <div class="ed-row">
-        <button class="ed-btn" id="edShare" type="button" hidden>Compartir</button>
-        <a class="ed-btn ed-primary" id="edDownload" href="#" download="foto-editada.jpg">⬇ Descargar</a>
+      <div class="ed-save-as" id="edSaveAs" hidden>
+        <label class="ed-label" for="edSaveName">Nombre del archivo</label>
+        <div class="ed-save-name">
+          <input id="edSaveName" type="text" autocomplete="off" spellcheck="false" placeholder="foto">
+          <select id="edExportFormat" aria-label="Formato">
+            <option value="jpeg">.jpg</option>
+            <option value="png">.png</option>
+            <option value="webp">.webp</option>
+          </select>
+        </div>
+        <span id="edExportInfo" class="ed-export-info"></span>
+        <div class="ed-row">
+          <button class="ed-btn" id="edShare" type="button" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+            Compartir
+          </button>
+          <button class="ed-btn ed-primary" id="edDownload" type="button">Guardar como</button>
+        </div>
       </div>
     </footer>
   </div>

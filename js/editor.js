@@ -34,6 +34,10 @@
   let tool = 'brush', color = '#e5484d';
   let history = [], hIndex = -1, restoreToken = 0, restoring = false;
   let showOriginal = false, loaded = false, fileName = 'foto';
+  // Archivo abierto (si el navegador lo permite): sirve para que «Guardar»
+  // reemplace la foto original en el equipo.
+  let fileHandle = null;
+  let preferPng = false;   // tras quitar el fondo: «Guardar como» propone PNG (transparencia)
   let crop = null, ratio = 'free';
   let sel = null, clip = null, piece = null, bgBusy = false;   // copiar y pegar
 
@@ -1024,7 +1028,7 @@
       const nb = mk(src.width, src.height);
       nb.getContext('2d').drawImage(bmp, 0, 0, src.width, src.height);
       setBase(nb); pushHistory(); render();
-      $('edExportFormat').value = 'png';
+      preferPng = true;
       status.textContent = '¡Listo! Guárdala en PNG para mantener el fondo transparente.';
     } catch (err) {
       console.error(err);
@@ -1396,7 +1400,7 @@
   });
 
   // ---------- Abrir imagen ----------
-  function openFile(file) {
+  function openFile(file, handle) {
     if (!file || !file.type.startsWith('image/')) { toast('Ese archivo no es una imagen. Prueba con JPG, PNG o WebP.'); return; }
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -1406,6 +1410,7 @@
       const c = mk(w, h); c.getContext('2d').drawImage(img, 0, 0, w, h);
       URL.revokeObjectURL(url);
       loadCanvas(c, file.name || 'foto.png');
+      fileHandle = handle && handle.createWritable ? handle : null;
       $('edStatusTool').textContent = s < 1 ? `Foto reducida a ${w} × ${h} px para editarla con fluidez` : TOOL_HINTS[tool];
     };
     img.onerror = () => { URL.revokeObjectURL(url); toast('No se pudo leer la imagen. Prueba con otro archivo.'); };
@@ -1413,7 +1418,25 @@
   }
   // Para otras herramientas y el acceso directo «Aplicar a mi foto con IA».
   window.editorAbrirCanvas = (c, name) => loadCanvas(c, name || 'imagen.png');
-  window.editorAbrirIA = () => { setTab('ai'); if (!loaded) $('edInput').click(); };
+  // Elegir foto: donde el navegador lo permite (Chrome/Edge en PC) se abre con
+  // acceso al archivo, para que «Guardar» pueda reemplazar la foto original.
+  async function elegirFoto() {
+    if (window.showOpenFilePicker) {
+      try {
+        const [h] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{ description: 'Imágenes', accept: { 'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'] } }]
+        });
+        openFile(await h.getFile(), h);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    $('edInput').click();
+  }
+  window.edElegirFoto = elegirFoto;
+  window.editorAbrirIA = () => { setTab('ai'); if (!loaded) elegirFoto(); };
   $('edAiStart').addEventListener('click', window.editorAbrirIA);
   function loadCanvas(c, name) {
     piece = null; sel = null; updateSelUI();
@@ -1422,6 +1445,8 @@
     drawLayer = mk(c.width, c.height);
     strokeLayer = mk(c.width, c.height);
     fileName = name;
+    fileHandle = null;
+    preferPng = false;
     $('edFileName').textContent = name;
     $('edDropCard').hidden = true;
     $('edWork').hidden = false;
@@ -1434,7 +1459,15 @@
   [$('edDrop'), stage].forEach(z => {
     ['dragenter', 'dragover'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.add('dragging'); }));
     ['dragleave', 'drop'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.remove('dragging'); }));
-    z.addEventListener('drop', e => openFile(e.dataTransfer.files[0]));
+    z.addEventListener('drop', async e => {
+      const f = e.dataTransfer.files[0];
+      const it = e.dataTransfer.items && e.dataTransfer.items[0];
+      let hp = null;
+      try { if (it && it.getAsFileSystemHandle) hp = it.getAsFileSystemHandle(); } catch (_) {}
+      let h = null;
+      try { h = hp ? await hp : null; } catch (_) {}
+      openFile(f, h && h.kind === 'file' ? h : null);
+    });
   });
   document.addEventListener('paste', e => {
     if (!activo()) return;
@@ -1607,47 +1640,160 @@
   }
   renderAiButtons();
 
-  // ---------- Guardar / compartir ----------
-  let exportUrl = null, exportBlob = null, exportToken = 0;
+  // ---------- Guardar / Guardar como / Compartir ----------
+  // «Guardar» reemplaza la foto original (si el navegador da acceso al archivo;
+  // si no, la descarga con el MISMO nombre y formato). «Guardar como» permite
+  // cambiar nombre y formato, y compartir.
   const EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' };
-  function exportImage() {
-    const fmt = $('edExportFormat').value;
-    const out = mk(base.width, base.height), c = out.getContext('2d');
-    if (fmt === 'jpeg') { c.fillStyle = '#ffffff'; c.fillRect(0, 0, out.width, out.height); }
-    c.drawImage(adjCanvas, 0, 0); c.drawImage(drawLayer, 0, 0);
-    const token = ++exportToken;
-    $('edExportInfo').textContent = 'Preparando…';
-    out.toBlob(blob => {
-      if (token !== exportToken || !blob) return;
-      if (exportUrl) URL.revokeObjectURL(exportUrl);
-      exportBlob = blob; exportUrl = URL.createObjectURL(blob);
-      const name = baseName(fileName) + '-editada.' + EXT[fmt];
-      $('edExportImg').src = exportUrl;
-      $('edDownload').href = exportUrl;
-      $('edDownload').download = name;
-      const kb = Math.round(blob.size / 1024);
-      $('edExportInfo').textContent = `${out.width} × ${out.height} · ${kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB'}`;
-      const file = new File([blob], name, { type: blob.type });
-      $('edShare').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
-    }, 'image/' + fmt, .92);
+  const FMT_DE_EXT = { jpg: 'jpeg', jpeg: 'jpeg', png: 'png', webp: 'webp' };
+  const extDe = n => ((n || '').match(/\.([^.]+)$/) || [, ''])[1].toLowerCase();
+  const fmtOriginal = () => FMT_DE_EXT[extDe(fileName)] || 'png';
+  const nombreOriginal = () => FMT_DE_EXT[extDe(fileName)] ? fileName : baseName(fileName) + '.png';
+  const sanear = n => (n || '').replace(/[\\/:*?"<>|]+/g, '').replace(/\.(jpe?g|png|webp)$/i, '').trim();
+  const blobs = {};          // formato → Blob ya preparado
+  let previewUrl = null;
+
+  function renderOut(fmt) {
+    return new Promise(res => {
+      const out = mk(base.width, base.height), c = out.getContext('2d');
+      if (fmt === 'jpeg') { c.fillStyle = '#ffffff'; c.fillRect(0, 0, out.width, out.height); }
+      c.drawImage(adjCanvas, 0, 0); c.drawImage(drawLayer, 0, 0);
+      out.toBlob(b => res(b), 'image/' + fmt, .92);
+    });
   }
-  $('edExport').addEventListener('click', () => {
+  async function blobDe(fmt) {
+    if (!blobs[fmt]) blobs[fmt] = await renderOut(fmt);
+    return blobs[fmt];
+  }
+  const tam = b => { const kb = Math.round(b.size / 1024); return kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB'; };
+
+  async function abrirGuardar() {
     if (!loaded) return;
-    if (tool === 'crop') setTool('brush');
+    // Un recorte marcado pero sin aplicar se aplica antes de guardar.
+    if (tool === 'crop') {
+      if (crop && JSON.stringify(crop) !== JSON.stringify(fullCrop())) $('edApplyCrop').click();
+      setTool('brush');
+    }
     commitPiece();
-    exportImage(); $('edExportModal').hidden = false; $('edCloseExport').focus();
+    Object.keys(blobs).forEach(k => delete blobs[k]);
+    $('edSaveAs').hidden = true;
+    $('edSaveAsOpen').setAttribute('aria-expanded', 'false');
+    $('edSaveOverSub').textContent = fileHandle
+      ? `Reemplaza la foto original · ${fileHandle.name || nombreOriginal()}`
+      : `Guarda con el mismo nombre · ${nombreOriginal()}`;
+    $('edSaveName').value = baseName(fileName);
+    $('edExportFormat').value = preferPng ? 'png' : fmtOriginal();
+    $('edExportModal').hidden = false;
+    $('edSaveOver').focus();
+    const b = await blobDe(fmtOriginal());
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(b);
+    $('edExportImg').src = previewUrl;
+    actualizarInfo();
+  }
+
+  async function actualizarInfo() {
+    const fmt = $('edExportFormat').value;
+    $('edExportInfo').textContent = 'Preparando…';
+    const b = await blobDe(fmt);
+    if (fmt !== $('edExportFormat').value) return;
+    $('edExportInfo').textContent = `${base.width} × ${base.height} · ${tam(b)}`;
+    const file = new File([b], 'x.' + EXT[fmt], { type: b.type });
+    $('edShare').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+  }
+
+  function descargar(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  async function permisoEscritura(h) {
+    if (!h.queryPermission) return true;
+    if ((await h.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
+    return (await h.requestPermission({ mode: 'readwrite' })) === 'granted';
+  }
+  async function escribir(h, blob) {
+    const w = await h.createWritable();
+    await w.write(blob);
+    await w.close();
+  }
+
+  // Guardar: encima de la foto original.
+  $('edSaveOver').addEventListener('click', async () => {
+    const fmt = fmtOriginal(), name = nombreOriginal();
+    if (fileHandle) {
+      try {
+        if (await permisoEscritura(fileHandle)) {
+          await escribir(fileHandle, await blobDe(fmt));
+          toast(`Cambios guardados en ${fileHandle.name || name}`);
+          closeExport();
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.warn(err);
+      }
+    }
+    descargar(await blobDe(fmt), name);
+    toast(`Foto guardada como ${name}`);
+    closeExport();
   });
-  $('edExportFormat').addEventListener('change', exportImage);
+
+  // Guardar como: muestra nombre, formato y Compartir.
+  $('edSaveAsOpen').addEventListener('click', () => {
+    const box = $('edSaveAs');
+    box.hidden = !box.hidden;
+    $('edSaveAsOpen').setAttribute('aria-expanded', String(!box.hidden));
+    if (!box.hidden) { actualizarInfo(); const inp = $('edSaveName'); inp.focus(); inp.select(); }
+  });
+  $('edExportFormat').addEventListener('change', actualizarInfo);
+  $('edSaveName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('edDownload').click(); } });
+
+  $('edDownload').addEventListener('click', async () => {
+    const fmt = $('edExportFormat').value;
+    const name = (sanear($('edSaveName').value) || baseName(fileName) || 'foto') + '.' + EXT[fmt];
+    if (window.showSaveFilePicker) {
+      try {
+        const h = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: 'Imagen ' + EXT[fmt].toUpperCase(), accept: { ['image/' + fmt]: ['.' + EXT[fmt]] } }]
+        });
+        await escribir(h, await blobDe(fmt));
+        fileName = h.name || name; fileHandle = h;
+        $('edFileName').textContent = fileName;
+        toast(`Foto guardada como ${fileName}`);
+        closeExport();
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.warn(err);
+      }
+    }
+    descargar(await blobDe(fmt), name);
+    // Desde ahora «Guardar» usa este nombre.
+    fileName = name; fileHandle = null;
+    $('edFileName').textContent = fileName;
+    toast(`Foto guardada como ${name}`);
+    closeExport();
+  });
+
   $('edShare').addEventListener('click', async () => {
-    if (!exportBlob) return;
-    const file = new File([exportBlob], $('edDownload').download, { type: exportBlob.type });
-    try { await navigator.share({ files: [file], title: file.name }); }
-    catch (err) { if (err && err.name !== 'AbortError') toast('No se pudo compartir. Usa Descargar.'); }
+    const fmt = $('edExportFormat').value;
+    const name = (sanear($('edSaveName').value) || baseName(fileName) || 'foto') + '.' + EXT[fmt];
+    const b = await blobDe(fmt);
+    const file = new File([b], name, { type: b.type });
+    try { await navigator.share({ files: [file], title: name }); }
+    catch (err) { if (err && err.name !== 'AbortError') toast('No se pudo compartir. Usa Guardar.'); }
   });
+
+  $('edExport').addEventListener('click', abrirGuardar);
   function closeExport() {
     $('edExportModal').hidden = true;
     $('edExportImg').removeAttribute('src');
-    if (exportUrl) { URL.revokeObjectURL(exportUrl); exportUrl = null; exportBlob = null; }
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+    Object.keys(blobs).forEach(k => delete blobs[k]);
   }
   $('edCloseExport').addEventListener('click', closeExport);
   $('edExportModal').addEventListener('click', e => { if (e.target.id === 'edExportModal') closeExport(); });

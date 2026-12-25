@@ -58,11 +58,22 @@
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const esMovil = () => layer.clientWidth < 600;
-  const perfil = () => (esMovil() ? 'm' : 'd');
+  // Celular girado (horizontal): poca altura y más ancho que alto.
+  const esHorizontal = () => !esMovil() && layer.clientHeight < 520 && layer.clientWidth > layer.clientHeight;
+  // Cada formato recuerda su propia distribución: al girar el celular las
+  // ventanas pasan a la del nuevo formato y al volver recuperan la anterior.
+  const perfil = () => (esMovil() ? 'm' : esHorizontal() ? 'h' : 'd');
 
   // Posiciones iniciales pensadas para cada tamaño de pantalla.
   function porDefecto(id) {
     const W = layer.clientWidth, H = layer.clientHeight;
+    if (esHorizontal()) {
+      // Horizontal: tira a la izquierda (alto completo) y panel angosto a la
+      // derecha, debajo de los botones de la esquina.
+      if (id === 'rail') return { x: 6, y: 6, w: TIRA, h: H - 12, min: false };
+      const w = Math.min(300, Math.round(W * 0.36));
+      return { x: W - w - 6, y: 56, w, h: H - 62, min: false };
+    }
     if (esMovil()) {
       // Tira vertical a la izquierda y controles abajo, al lado de la tira.
       if (id === 'rail') return { x: 6, y: 6, w: TIRA, h: H - 12, min: false };
