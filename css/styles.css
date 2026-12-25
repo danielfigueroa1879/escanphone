@@ -2279,13 +2279,35 @@ body.dark .amp-aviso { background: rgba(255, 65, 71, 0.12); border-color: rgba(2
   .ed-float[data-id="rail"] .ed-tool svg { width: 20px; height: 20px; }
   .ed-float[data-id="rail"] .ed-tool:hover { background: rgb(255 255 255 / .14); color: #fff; }
   .ed-float[data-id="rail"] .ed-tool[aria-pressed="true"] { background: rgb(255 255 255 / .26); color: #fff; border-color: rgb(255 255 255 / .35); }
+  /* Botones Guardar / deshacer / rehacer / Original / Otra foto / Fijar dentro de la tira */
+  .ed-floating .ed-top { display: none; }
+  .ed-float[data-id="rail"] .ed-float-body { overflow-y: auto; scrollbar-width: none; }
+  .ed-float[data-id="rail"] .ed-float-body::-webkit-scrollbar { display: none; }
+  .ed-float[data-id="rail"] .ed-rail { height: auto; flex: none; overflow: visible; }
+  .ed-float-acts {
+    display: grid; grid-template-columns: repeat(auto-fill, 40px); grid-auto-rows: 40px;
+    justify-content: center; gap: 2px; padding: 4px; flex: none;
+    border-bottom: 1px solid rgb(255 255 255 / .16);
+  }
+  .ed-float-acts .ed-btn {
+    width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 8px;
+    background: transparent; border: 1px solid transparent; color: rgb(255 255 255 / .88);
+  }
+  .ed-float-acts .ed-btn .ed-txt, .ed-float-acts .ed-btn .ed-txt.ed-keep { display: none; }
+  .ed-float-acts .ed-btn svg { width: 20px; height: 20px; }
+  .ed-float-acts .ed-btn:hover:not(:disabled) { background: rgb(255 255 255 / .14); color: #fff; border-color: transparent; }
+  .ed-float-acts .ed-btn:disabled { opacity: .35; }
+  .ed-float-acts #edExport { background: #fff; color: #111; }
+  .ed-float-acts #edExport:hover { background: #f0f0f2; color: #000; }
+  .ed-floating .ed-stage { height: calc(100vh - 110px); height: calc(100dvh - 110px); }
+
   .ed-float[data-id="rail"] .ed-float-resize {
     width: 14px; height: 14px; border-bottom-right-radius: 9px;
     background: linear-gradient(135deg, transparent 0 55%, rgb(255 255 255 / .6) 55% 63%, transparent 63% 75%, rgb(255 255 255 / .6) 75% 83%, transparent 83%);
   }
 
   @media (max-width: 899px) {
-    .ed-floating .ed-stage { height: calc(100vh - 215px); height: calc(100dvh - 215px); min-height: 360px; }
+    .ed-floating .ed-stage { height: calc(100vh - 130px); height: calc(100dvh - 130px); min-height: 360px; }
   }
   @media (max-width: 520px) {
     .ed-float .ed-tab { font-size: 12px; padding: 10px 2px 8px; }

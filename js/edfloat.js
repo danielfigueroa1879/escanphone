@@ -35,6 +35,18 @@
   const origen = new Map();
   [rail, panel].forEach(el => origen.set(el, { parent: el.parentNode, next: el.nextSibling }));
 
+  // Botones de la barra superior (Guardar, deshacer, rehacer, Original, Otra
+  // foto, Fijar): con los controles flotando también van en la tira de
+  // herramientas, sobre la foto. Al fijarlos vuelven arriba en su orden.
+  const barraAcciones = document.querySelector('#appEditor .ed-actions');
+  const accionesOrig = barraAcciones ? [...barraAcciones.children] : [];
+  const ordenTira = ['edExport', 'edUndo', 'edRedo', 'edCompare', null, 'edFloatToggle'];
+  const accionesTira = ordenTira
+    .map(id => id ? $(id) : accionesOrig.find(b => !b.id))   // null → «Otra foto» (sin id)
+    .filter(Boolean);
+  const tiraAcciones = document.createElement('div');
+  tiraAcciones.className = 'ed-float-acts';
+
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const esMovil = () => layer.clientWidth < 600;
   const perfil = () => (esMovil() ? 'm' : 'd');
@@ -176,6 +188,8 @@
       ? 'Fijar las herramientas y controles al costado'
       : 'Mostrar las herramientas y controles flotando sobre la foto';
     if (flotando) {
+      accionesTira.forEach(b => tiraAcciones.appendChild(b));
+      ventanas.rail.body.appendChild(tiraAcciones);
       Object.keys(ventanas).forEach(id => {
         const v = ventanas[id];
         v.body.appendChild(v.contenido);
@@ -189,6 +203,8 @@
         o.parent.insertBefore(v.contenido, o.next && o.next.parentNode === o.parent ? o.next : null);
         if (v.win.parentNode) v.win.parentNode.removeChild(v.win);
       });
+      if (barraAcciones) accionesOrig.forEach(b => barraAcciones.appendChild(b));
+      if (tiraAcciones.parentNode) tiraAcciones.parentNode.removeChild(tiraAcciones);
     }
   }
 
